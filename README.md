@@ -46,7 +46,7 @@ bun scripts/pack.ts    # สร้าง release/QR-Order-<รุ่น>.zip
 | `KEEP_AWAKE=0` | ไม่ขอ Windows ให้เครื่องตื่นอยู่ระหว่างเปิดโปรแกรม |
 | `DATA_DIR` | โฟลเดอร์ข้อมูล (เริ่มต้น `data/`) |
 
-โครงสร้าง: `src/server` (db.ts ฐานข้อมูล, app.ts หน้าและ API, promptpay.ts, main.ts) · `src/web` (หน้าเว็บ) · `tests` · `scripts` · `docs`
+โครงสร้าง: `src/server` (db.ts ฐานข้อมูล, app.ts หน้าและ API, promptpay.ts, main.ts) · `src/web` (หน้าเว็บ) · `tests` · `scripts` · `docs` — แผนภาพและคำอธิบายละเอียดอยู่ใน [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ตรวจแล้วบนเครื่องพัฒนา (2026-12-13): ชุดทดสอบ SQLite + Postgres (PGlite) · QR พร้อมเพย์ถอดรหัสกลับได้และตรงมาตรฐาน EMVCo (CRC, ยอดเงิน) · ไฟล์ CSV จากปุ่มจริง (UTF-8 BOM) · ใบเสร็จ ใบออเดอร์ ใบสรุปยอด พอดีกระดาษ 80 และ 58 มม. · เข้าผ่านเลข IP ของเครื่องในวง Wi-Fi · ไฟล์ autostart บนโฟลเดอร์ Startup จริง · ซ้อมแบบออนไลน์ด้วยชุดไฟล์ของ Dockerfile + Postgres + ค่าแบบ Render (SETUP_CODE, https, เริ่มโปรแกรมใหม่แล้วข้อมูลอยู่ครบ) · อัปเดตจากฐานข้อมูลรุ่น 0.2.0
 
