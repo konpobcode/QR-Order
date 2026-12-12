@@ -1,0 +1,14 @@
+# Render "Blueprint": creates the web service from this repository in one step
+services:
+  - type: web
+    name: qr-order
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL # Supabase > Connect > Session pooler (starts with postgresql://)
+        sync: false
+      - key: SETUP_CODE # any secret word; asked once on the first-time setup page
+        sync: false

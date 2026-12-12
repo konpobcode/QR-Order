@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+/* IBM Plex Sans Thai (SIL Open Font License) is shipped with the program, so it looks the same with no internet */
+@font-face { font-family: "Plex Thai"; font-weight: 400; font-display: swap; src: url("/assets/plex-thai-400.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Plex Thai"; font-weight: 500; font-display: swap; src: url("/assets/plex-thai-500.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Plex Thai"; font-weight: 600; font-display: swap; src: url("/assets/plex-thai-600.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Plex Thai"; font-weight: 700; font-display: swap; src: url("/assets/plex-thai-700.woff2") format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Plex Thai"; font-weight: 400; font-display: swap; src: url("/assets/plex-latin-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plex Thai"; font-weight: 500; font-display: swap; src: url("/assets/plex-latin-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plex Thai"; font-weight: 600; font-display: swap; src: url("/assets/plex-latin-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plex Thai"; font-weight: 700; font-display: swap; src: url("/assets/plex-latin-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+@theme {
+  --font-sans: "Plex Thai", "Leelawadee UI", "Sukhumvit Set", "Thonburi", system-ui, sans-serif;
+  /* one colour for "do this": banana-leaf green. Amber = waiting, blue = cooking, red = stop / call. */
+  --color-brand-50: #eef8f1;
+  --color-brand-100: #d7efdf;
+  --color-brand-200: #afdfc0;
+  --color-brand-300: #7cc79a;
+  --color-brand-400: #47a971;
+  --color-brand-500: #238d55;
+  --color-brand-600: #137443;
+  --color-brand-700: #0f5d37;
+  --color-brand-800: #0d4a2d;
+  --color-brand-900: #0a3a24;
+  --color-egg: #ffc533;
+  --color-paper: #f5f3ee;
+  --color-ink: #1d1b16;
+}
+
+@layer base {
+  body {
+    line-height: 1.55; /* Thai vowels and tone marks need the room */
+  }
+  svg.ic {
+    width: 1.25em;
+    height: 1.25em;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold transition select-none active:translate-y-px disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-brand-600 text-white hover:bg-brand-700;
+  }
+  .btn-green {
+    @apply bg-brand-600 text-white hover:bg-brand-700;
+  }
+  .btn-soft {
+    @apply border border-stone-300 bg-white text-stone-800 hover:bg-stone-50;
+  }
+  .btn-danger {
+    @apply border border-red-200 bg-white text-red-700 hover:bg-red-50;
+  }
+  .btn-sm {
+    @apply min-h-9 rounded-md px-3 py-1 text-sm;
+  }
+  .input {
+    @apply w-full rounded-lg border border-stone-300 bg-white px-3.5 py-2.5 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-200;
+  }
+  .card {
+    @apply rounded-xl border border-stone-200 bg-white;
+  }
+  .label {
+    @apply mb-1 block text-sm font-semibold text-stone-700;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
+  }
+  .dot {
+    @apply inline-block h-2 w-2 flex-none rounded-full bg-current;
+  }
+  .price {
+    @apply font-bold tabular-nums text-ink;
+  }
+}

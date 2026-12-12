@@ -1,0 +1,10 @@
+node_modules/
+data/
+data-demo/
+runtime/
+release/
+*.sqlite
+*.sqlite-*
+.env
+video/
+.edge-tmp/

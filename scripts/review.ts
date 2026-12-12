@@ -1,0 +1,253 @@
+// Records the review video from the real program (a throwaway copy): video/QR-Order-review.mp4
+//   bun scripts/review.ts            the whole video
+//   bun scripts/review.ts --quick    only the first scenes (to check the recorder)
+// The picture is a "stage" page (scripts/review/stage.html) holding the program in frames, a pointer and Thai captions.
+import { readFileSync, mkdirSync } from "node:fs";
+import { PASSWORD, sleep, startDemo } from "./lib-demo";
+
+const quick = process.argv.includes("--quick");
+const out = quick ? "video/review-quick.mp4" : "video/QR-Order-review.mp4";
+mkdirSync("video", { recursive: true });
+const demo = await startDemo(3114);
+const page = await demo.browser.newPage();
+await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
+page.on("pageerror", (e) => console.log("page exception:", e.message));
+
+// the stage is served from the program's own address, so it may reach inside the frames
+await page.setRequestInterception(true);
+page.on("request", (r) => (r.url().endsWith("/__stage") ? r.respond({ contentType: "text/html; charset=utf-8", body: readFileSync("scripts/review/stage.html") }) : r.continue()));
+await page.goto(demo.base + "/__stage");
+await page.bringToFront();
+
+// ---- recorder: every frame Edge paints goes to ffmpeg, repeated as needed to keep a steady 30 frames a second
+const ff = Bun.spawn(
+  ["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", "30", "-c:v", "mjpeg", "-i", "-", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest",
+    "-vf", "scale=1920:1080:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709",
+    "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out],
+  { stdin: "pipe", stdout: "ignore", stderr: "inherit" },
+);
+const cdp = await page.createCDPSession();
+let last: Buffer | null = null;
+let t0 = 0;
+let written = 0;
+let got = 0;
+let recording = true;
+cdp.on("Page.screencastFrame", (f: any) => {
+  cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+  if (!recording) return;
+  got++;
+  const t = f.metadata.timestamp as number;
+  if (!last) t0 = t;
+  else for (const due = Math.round((t - t0) * 30); written < due; written++) ff.stdin.write(last);
+  last = Buffer.from(f.data, "base64");
+});
+await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
+
+// ---- helpers: each runs a piece of the stage's own code
+const S = <T = void>(code: string) => page.evaluate(`(async () => { ${code} })()`) as Promise<T>;
+const q = (s: string) => JSON.stringify(s);
+const cap = (chip: string, text: string, hold = 0) => S(`await S.caption(${q(chip)}, ${q(text)}, ${hold})`);
+const click = (frame: string, sel: string, after = 500) => S(`await S.click(${q(frame)}, ${q(sel)}, ${after})`);
+const type = (frame: string, sel: string, text: string) => S(`await S.type(${q(frame)}, ${q(sel)}, ${q(text)})`);
+const go = (frame: string, url: string, shown?: string) => S(`await S.go(${q(frame)}, ${q(url)}${shown ? ", " + q(shown) : ""})`);
+const until = (frame: string, fn: string) => S(`await S.until(${q(frame)}, (d) => ${fn})`);
+const api = <T = any>(method: string, path: string, body?: unknown) => S<T>(`return await S.api(${q(method)}, ${q(path)}${body === undefined ? "" : ", " + JSON.stringify(body)})`);
+const layout = (name: string, tag = "") => S(`await S.layout(${q(name)}, ${q(tag)})`);
+const card = (html: string) => S(`await S.card(${q(html)})`);
+
+try {
+  // ---------------------------------------------------------------- opening
+  await card(`<div class="photos"><img src="/assets/sample-kaphrao.jpg"><img src="/assets/sample-padthai.jpg"><img src="/assets/sample-tomyum.jpg"><img src="/assets/sample-somtam.jpg"><img src="/assets/sample-thaitea.jpg"><img src="/assets/sample-mango.jpg"></div><h1>QR <span>Order</span></h1><h2>ระบบสั่งอาหารด้วย QR สำหรับร้านอาหาร · ใช้ฟรี</h2>
+    <div class="pills"><span class="pill">ลูกค้าสแกนแล้วสั่งเอง</span><span class="pill">ออเดอร์เข้าครัวทันที</span><span class="pill">เช็กบิล + QR พร้อมเพย์</span><span class="pill">รายงานยอดขาย</span></div>`);
+  await sleep(4500);
+
+  // ---------------------------------------------------------------- 1 setup
+  await go("pc", "/admin");
+  await layout("pc", "คอมของร้าน");
+  await cap("1 · ติดตั้ง", "แตกไฟล์ zip แล้วดับเบิลคลิก QR-Order.bat ไม่ต้องติดตั้งอะไรเพิ่ม หน้านี้จะเปิดขึ้นมาเอง", 5000);
+  await cap("1 · ติดตั้ง", "ตั้งค่าครั้งแรก: ชื่อร้าน จำนวนโต๊ะ และรหัสผ่านเจ้าของร้าน");
+  await type("pc", "#s-shop", "ครัวบ้านสวน");
+  await type("pc", "#s-tables", "8");
+  await type("pc", "#s-pass", PASSWORD);
+  await type("pc", "#s-pass2", PASSWORD);
+  await click("pc", '[data-act="setup"]', 300);
+  await until("pc", `d.querySelector('[data-act="sample"]')`);
+  await sleep(800);
+
+  // ---------------------------------------------------------------- 2 menu
+  await cap("2 · เมนู", "ใส่เมนูของร้านเอง หรือกดใส่เมนูตัวอย่าง (รูปอาหารจริง) เพื่อลองเล่นก่อน", 2500);
+  await click("pc", '[data-act="sample"]', 300);
+  await until("pc", `d.querySelectorAll('[data-act="item-edit"]').length === 12`);
+  await cap("2 · เมนู", "จัดเมนูเป็นหมวด แต่ละเมนูมีชื่อ ราคา คำอธิบาย และรูป", 4000);
+  await click("pc", '[data-act="item-add"]');
+  await cap("2 · เมนู", "เพิ่มเมนูใหม่ได้ในไม่กี่วินาที ถ่ายรูปจากมือถือใส่ได้เลย");
+  await type("pc", "#i-name", "ข้าวหมูกรอบ");
+  await type("pc", "#i-price", "65");
+  await type("pc", "#i-detail", "หมูกรอบทอดเอง กรอบนอกนุ่มใน");
+  await click("pc", 'form[data-form="item"] button.btn-primary', 300);
+  await until("pc", `d.querySelectorAll('[data-act="item-edit"]').length === 13`);
+  await sleep(1200);
+  await click("pc", '[data-act="item-edit"][data-id="1"]', 300);
+  await until("pc", `d.querySelectorAll('[data-act="opt-del"]').length === 3`);
+  await cap("2 · เมนู", "ตัวเลือกเสริมที่คิดเงินเพิ่ม เช่น พิเศษ +10 เพิ่มไข่ดาว +10 ใส่ได้ทุกเมนู", 5000);
+  await click("pc", '[data-act="modal-close"]', 600);
+  if (quick) throw "quick";
+
+  // settings the viewer does not need to watch being typed
+  await api("PUT", "/api/s/settings", { shopName: "ครัวบ้านสวน", promptpay: "0812345678", wifiName: "KruaBaanSuan", wifiPassword: "aroi1234", publicUrl: "" });
+
+  // ---------------------------------------------------------------- 3 QR
+  await click("pc", '[data-act="tab"][data-t="qr"]', 300);
+  await until("pc", `d.querySelector('[data-act="qr-new"]')`);
+  await cap("3 · QR โต๊ะ", "ทุกโต๊ะมี QR ของตัวเอง ออเดอร์จะขึ้นชื่อโต๊ะตาม QR ที่ลูกค้าสแกน", 4500);
+  await go("pc", "/print/qr");
+  await until("pc", `d.querySelector("svg")`);
+  await cap("3 · QR โต๊ะ", "กดพิมพ์ป้ายแล้วติดบนโต๊ะ ป้ายมี QR ต่อ Wi-Fi ร้านให้ลูกค้าด้วย", 5000);
+
+  // ---------------------------------------------------------------- 4 the customer orders
+  const qr = await api("GET", "/api/s/qr");
+  const table = qr.tables[2];
+  const token = table.url.split("/t/")[1];
+  await S(`S.camera()`);
+  await go("pc", "/kitchen");
+  await layout("split", "จอครัว");
+  await click("pc", '[data-act="sound"]', 300);
+  await cap("4 · ลูกค้าสั่ง", "ลูกค้าเปิดกล้องมือถือส่อง QR บนโต๊ะ ไม่ต้องลงแอป ไม่ต้องสมัครสมาชิก", 4500);
+  await go("phone", `/t/${token}`);
+  await until("phone", `d.querySelector('[data-act="open"]')`);
+  await cap("4 · ลูกค้าสั่ง", "เห็นเมนูของร้านทันที แตะเมนูที่อยากสั่ง", 2500);
+  await click("phone", '[data-act="open"][data-id="1"]');
+  await cap("4 · ลูกค้าสั่ง", "ติ๊กตัวเลือกเสริม ราคาบวกให้เอง แตะคำสั้นๆ เช่น ไม่เผ็ด หรือพิมพ์บอกครัวเองได้");
+  await click("phone", '[data-act="opt"][data-n="0"]', 700);
+  await click("phone", '[data-act="opt"][data-n="1"]', 900);
+  await click("phone", '[data-act="quick"][data-q="ไม่เผ็ด"]', 400);
+  await S(`const n = S.doc("phone").querySelector("#note"); n.scrollIntoView({ block: "center" }); for (const ch of " ไข่ดาวสุก") { n.value += ch; await S.wait(80); }`);
+  await click("phone", '[data-act="item-qty"][data-d="1"]');
+  await click("phone", '[data-act="add"]', 900);
+  await click("phone", '[data-act="open"][data-id="6"]');
+  await click("phone", '[data-act="add"]', 900);
+  await click("phone", '[data-act="open"][data-id="9"]');
+  await click("phone", '[data-act="add"]', 900);
+  await cap("4 · ลูกค้าสั่ง", "แถบบอกขั้นตอนพาไปทีละขั้น: ดูตะกร้า แล้วกดยืนยันสั่งอาหาร");
+  await click("phone", '[data-act="cart"]', 1800);
+  await click("phone", '[data-act="send"]', 300);
+  await until("pc", `d.querySelector('[data-act="next"]')`);
+  await cap("5 · ครัว", "ออเดอร์ขึ้นจอครัวทันที พร้อมเสียงเตือน เห็นโต๊ะ จำนวน ตัวเลือกเสริม และหมายเหตุ", 5000);
+  await cap("5 · ครัว", "กดรูปเครื่องพิมพ์เพื่อพิมพ์ใบออเดอร์ หรือเปิดให้พิมพ์เองทุกออเดอร์ใหม่", 4000);
+
+  // ---------------------------------------------------------------- 5 the kitchen
+  await cap("5 · ครัว", "ครัวกดเริ่มทำ ลูกค้าเห็นสถานะเปลี่ยนบนมือถือเอง ไม่ต้องถามพนักงาน");
+  await click("pc", '[data-act="next"][data-to="cooking"]', 1800);
+  await click("pc", '[data-act="next"][data-to="done"]', 2500);
+  await click("pc", '[data-act="all-served"]', 2500);
+  await cap("5 · ครัว", "ลูกค้ากดเรียกพนักงานได้ เช่น ขอเช็กบิล จะขึ้นแถบแดงที่จอครัว");
+  await click("phone", '[data-act="call"]', 300);
+  await until("pc", `d.querySelector('[data-act="call-done"]')`);
+  await sleep(3500);
+  await click("pc", '[data-act="call-done"]', 1200);
+
+  // sold out, live
+  await go("pc", "/admin#menu");
+  await S(`document.querySelector("#pcTag").textContent = "คอมของร้าน"`);
+  await until("pc", `d.querySelector('[data-act="item-toggle"]')`);
+  await click("phone", '[data-act="view"][data-v="menu"]', 600);
+  await S(`await S.scroll("phone", '[data-act="open"][data-id="10"]')`);
+  await cap("5 · ครัว", "ของหมด? ปิดสวิตช์ที่หน้าเมนู ลูกค้าทุกโต๊ะจะสั่งรายการนั้นไม่ได้ทันที");
+  await click("pc", '[data-act="item-toggle"][data-id="10"]', 3500);
+
+  // other tables, so the table screen and the report have something to show
+  const order = (i: number, items: [number, number][]) => api("POST", `/api/s/bill/${qr.tables[i].id}/order`, { items: items.map(([id, qty]) => ({ id, qty, note: "" })) });
+  for (const [i, items, pay] of [[0, [[2, 2], [8, 2]], "cash"], [5, [[5, 1], [6, 1], [7, 1], [11, 3]], "transfer"], [6, [[3, 3], [11, 3]], "cash"], [1, [[4, 2], [8, 1], [11, 1]], "cash"]] as const) {
+    await order(i, items as any);
+    const b = await api("GET", `/api/s/bill/${qr.tables[i].id}`);
+    await api("POST", `/api/s/close-bill/${b.bill.id}`, { method: pay });
+  }
+  await order(4, [[1, 1], [3, 1], [9, 2]]);
+  await order(7, [[5, 1], [6, 2]]);
+
+  // ---------------------------------------------------------------- 6 bill
+  await go("pc", "/admin");
+  await S(`S.doc("pc").defaultView.location.hash = "tables"`);
+  await layout("pc", "คอมของร้าน");
+  await until("pc", `d.querySelector('[data-act="bill"]')`);
+  await cap("6 · เช็กบิล", "หน้าโต๊ะ: เห็นว่าโต๊ะไหนมีลูกค้า ยอดเท่าไร เสิร์ฟครบหรือยัง อัปเดตเอง", 5000);
+  await click("pc", `[data-act="bill"][data-id="${table.id}"]`, 300);
+  await until("pc", `d.querySelector('[data-act="pay"]')`);
+  await cap("6 · เช็กบิล", "บิลรวมทุกรายการของโต๊ะ มี QR พร้อมเพย์ให้ลูกค้าสแกนจ่ายตามยอดได้เลย", 5500);
+  await cap("6 · เช็กบิล", "ให้ส่วนลดได้ในบิล ค่าบริการและ VAT ตั้งเป็นเปอร์เซ็นต์ครั้งเดียวในหน้าตั้งค่า");
+  await click("pc", '[data-act="discount"]', 500);
+  await S(`S.doc("pc").querySelector("#m-text").value = ""`);
+  await type("pc", "#m-text", "20");
+  await click("pc", 'form[data-form="text"] button.btn-primary', 300);
+  await until("pc", `d.body.innerText.includes("ส่วนลด") && d.body.innerText.includes("ค่าอาหาร")`);
+  await sleep(3000);
+  await cap("6 · เช็กบิล", "ลูกค้าย้ายที่นั่ง หรือสองโต๊ะจ่ายรวมกัน กดย้าย / รวมโต๊ะ");
+  await click("pc", '[data-act="move"]', 3500);
+  await click("pc", '[data-act="modal-close"]', 700);
+  await cap("6 · เช็กบิล", "รับเงินแล้วกดปิดโต๊ะ เลือกเงินสดหรือเงินโอน แล้วพิมพ์ใบเสร็จได้");
+  await click("pc", '[data-act="pay"][data-m="transfer"]', 1500);
+  await click("pc", '[data-act="ask-yes"]', 300);
+  await until("pc", `d.body.innerText.includes("พิมพ์ใบเสร็จ")`);
+  await sleep(3000);
+  await click("pc", '[data-act="modal-close"]', 800);
+
+  // take-away + "staff opens the table first"
+  await cap("6 · เช็กบิล", "ลูกค้าสั่งกลับบ้าน กดปุ่มเดียว ได้บิลแยก ไม่ต้องมีโต๊ะ");
+  await click("pc", '[data-act="takeaway"]', 300);
+  await until("pc", `d.querySelector("h3")?.textContent === "กลับบ้าน 1"`);
+  await S(`const s = S.doc("pc").querySelector("#b-item"); s.value = "2"; s.dispatchEvent(new Event("change", { bubbles: true }))`);
+  await until("pc", `d.querySelector('[data-act="s-opt"]')`);
+  await click("pc", '[data-act="s-opt"][data-n="0"]', 700);
+  await click("pc", '[data-act="staff-order"]', 300);
+  await until("pc", `d.body.innerText.includes("+ พิเศษ")`);
+  await sleep(3000);
+  await click("pc", '[data-act="modal-close"]', 800);
+  await api("PUT", "/api/s/settings", { shopName: "ครัวบ้านสวน", promptpay: "0812345678", wifiName: "KruaBaanSuan", wifiPassword: "aroi1234", publicUrl: "", requireOpen: true });
+  await until("pc", `d.body.innerText.includes("ปิดอยู่")`);
+  await cap("6 · เช็กบิล", "กันคนสั่งจากนอกร้าน: ตั้งให้พนักงานกดเปิดโต๊ะก่อน ลูกค้าจึงสั่งได้", 3500);
+  await click("pc", `[data-act="bill"][data-id="${qr.tables[0].id}"]`, 300);
+  await until("pc", `d.querySelector('[data-act="table-open"]')`);
+  await sleep(1500);
+  await click("pc", '[data-act="table-open"]', 2500);
+  await click("pc", '[data-act="modal-close"]', 1800);
+
+  // ---------------------------------------------------------------- 7 report
+  await click("pc", '[data-act="tab"][data-t="report"]', 300);
+  await until("pc", `d.body.innerText.includes("เมนูขายดี")`);
+  await cap("7 · รายงาน", "ยอดขายวันนี้ จำนวนบิล แยกเงินสดกับเงินโอน และเมนูขายดี", 6000);
+
+  // ---------------------------------------------------------------- 8 settings
+  await click("pc", '[data-act="tab"][data-t="settings"]', 300);
+  await until("pc", `d.querySelector("#st-shop")`);
+  // same as in the manual screenshots: a neutral path instead of this PC's temp folder
+  await S(`for (const el of S.doc("pc").querySelectorAll("span.break-all")) if (/qro-demo/.test(el.textContent)) el.textContent = "C:\\\\QR-Order\\\\data\\\\qr-order.sqlite"`);
+  await cap("8 · ตั้งค่า", "ใส่พร้อมเพย์ของร้าน และชื่อ Wi-Fi ที่จะพิมพ์ลงป้าย QR", 4000);
+  await S(`await S.scroll("pc", "#st-open", "center")`);
+  await cap("8 · ตั้งค่า", "ค่าบริการ ภาษีมูลค่าเพิ่ม และการเปิดโต๊ะ ตั้งที่นี่ครั้งเดียว", 4500);
+  await S(`await S.scroll("pc", "#sp-new", "center")`);
+  await cap("8 · ตั้งค่า", "รหัสแยกสำหรับพนักงาน: ใช้จอครัวและเช็กบิลได้ แต่ไม่เห็นยอดขาย และแก้ราคาไม่ได้", 5500);
+  await S(`await S.scroll("pc", "#st-dburl", "center")`);
+  await cap("8 · ตั้งค่า", "เลือกฐานข้อมูลได้ 2 แบบ: SQLite (ไฟล์ในคอมร้าน) หรือ Supabase (ออนไลน์)", 5000);
+  await cap("8 · ตั้งค่า", "สำรองให้เองทุกวัน และดาวน์โหลดทั้งร้านเป็นไฟล์เดียว ใช้ย้ายเครื่องหรือย้ายฐานข้อมูลได้", 4500);
+
+  // ---------------------------------------------------------------- two ways + ending
+  await S(`await S.hideCaption()`);
+  await card(`<h2 style="font-size:64px;font-weight:700;color:#1c1917">ใช้ได้ 2 แบบ</h2><div class="cols">
+    <div class="col"><b>แบบ Wi-Fi ร้าน</b><ul><li>โปรแกรมอยู่ในคอมของร้าน</li><li>ลูกค้าต่อ Wi-Fi ร้านแล้วสแกน</li><li>ไม่ต้องมีอินเทอร์เน็ต</li><li>ติดตั้งง่าย: แตกไฟล์ ดับเบิลคลิก</li></ul></div>
+    <div class="col"><b>แบบออนไลน์</b><ul><li>โปรแกรมอยู่บนโฮสต์</li><li>ลูกค้าใช้เน็ตมือถือสแกนได้เลย</li><li>เก็บข้อมูลที่ Supabase</li><li>ร้านไม่ต้องเปิดคอมทิ้งไว้</li></ul></div></div>`);
+  await sleep(8000);
+  await card(`<div class="photos"><img src="/assets/sample-kaphrao.jpg"><img src="/assets/sample-padthai.jpg"><img src="/assets/sample-tomyum.jpg"><img src="/assets/sample-somtam.jpg"><img src="/assets/sample-thaitea.jpg"><img src="/assets/sample-mango.jpg"></div><h1>QR <span>Order</span></h1><h2>แจกฟรี · มีคู่มือภาษาไทยละเอียด 3 เล่ม</h2>
+    <div class="pills"><span class="pill">เล่ม 1 ติดตั้งแบบ Wi-Fi ร้าน</span><span class="pill">เล่ม 2 ติดตั้งแบบออนไลน์</span><span class="pill">เล่ม 3 ใช้งานประจำวัน</span></div>`);
+  await sleep(5000);
+} catch (e) {
+  if (e !== "quick") console.log("FAILED:", e);
+} finally {
+  recording = false;
+  await cdp.send("Page.stopScreencast").catch(() => {});
+  if (last) for (let i = 0; i < 15; i++) ff.stdin.write(last);
+  await ff.stdin.end();
+  await ff.exited;
+  console.log(`${out}: ${got} frames captured, ${written + 15} written (${((written + 15) / 30).toFixed(1)} s), capture rate ${(got / (written / 30)).toFixed(1)} fps`);
+  await demo.stop();
+  process.exit(0);
+}
