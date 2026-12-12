@@ -25,7 +25,8 @@ const token = (n = 16) => Array.from(crypto.getRandomValues(new Uint8Array(n)), 
 const int = (v: unknown) => Number(v ?? 0);
 const bad = (set: any, code: number, error: string) => ((set.status = code), { error });
 const percent = (v: unknown) => Math.min(100, Math.max(0, Number(v) || 0));
-const parseOpts = (text: unknown): { name: string; price: number }[] => {
+type Opt = { name: string; price: number; en?: string; group?: string };
+const parseOpts = (text: unknown): Opt[] => {
   try {
     const v = JSON.parse(String(text || "[]"));
     return Array.isArray(v) ? v : [];
@@ -41,7 +42,7 @@ const STAFF_OK = [
   /^POST \/api\/s\/(order-item|order)\/\d+\/status$/,
   /^POST \/api\/s\/call\/\d+\/done$/,
   /^POST \/api\/s\/bill\/\d+\/order$/,
-  /^POST \/api\/s\/(close-bill|open-table|move-bill)\/\d+$/,
+  /^POST \/api\/s\/(close-bill|open-table|move-bill|split-bill)\/\d+$/,
   /^POST \/api\/s\/takeaway$/,
   /^PUT \/api\/s\/item\/\d+$/, // only the "sold out" switch (checked in the handler)
 ];
@@ -97,12 +98,20 @@ export function createApp(o: AppOptions) {
     return `http://${lanAddresses()[0] ?? "localhost"}:${o.port}`;
   };
   const cookieOf = (request: Request) => /(?:^|;\s*)qro=([a-f0-9]+)/.exec(request.headers.get("cookie") ?? "")?.[1];
-  /** "owner", "staff" or null (not logged in) */
-  const roleOf = async (request: Request): Promise<string | null> => {
+  /** who is logged in: { role: "owner" | "staff", name } or null */
+  const whoIs = async (request: Request): Promise<{ role: string; name: string } | null> => {
     const t = cookieOf(request);
     if (!t) return null;
-    return (await sql`select role from sessions where token = ${t}`)[0]?.role ?? null;
+    const row = (await sql`select role, name from sessions where token = ${t}`)[0];
+    return row ? { role: row.role, name: row.role === "owner" ? "เจ้าของร้าน" : row.name || "พนักงาน" } : null;
   };
+  const roleOf = async (request: Request) => (await whoIs(request))?.role ?? null;
+  /** the shop's diary: who gave a discount, cancelled a dish, took the money ... (the owner reads it in the report tab) */
+  const note = async (request: Request, what: string, detail = "") => {
+    const who = (await whoIs(request))?.name ?? "?";
+    await sql`insert into log (at, who, what, detail) values (${now()}, ${who}, ${what}, ${detail.slice(0, 300)})`;
+  };
+  const https = (request: Request) => request.headers.get("x-forwarded-proto") === "https" || request.url.startsWith("https:");
   const page = (name: string) => () => new Response(Bun.file(join(WEB, name)), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
   const qrSvg = (text: string) => QRCode.toString(text, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
 
@@ -126,7 +135,7 @@ export function createApp(o: AppOptions) {
   async function placeOrder(table: any, lines: any, source: "customer" | "staff") {
     if (!Array.isArray(lines) || lines.length === 0 || lines.length > 60) throw new Error("ไม่มีรายการอาหาร");
     const ids = [...new Set(lines.map((l: any) => int(l.id)))];
-    const menu: any[] = await sql`select id, name, price, available, options from items where deleted = 0 and id in ${sql(ids)}`;
+    const menu: any[] = await sql`select i.id, i.name, i.price, i.available, i.options, c.station from items i left join categories c on c.id = i.category_id where i.deleted = 0 and i.id in ${sql(ids)}`;
     const byId = new Map(menu.map((m) => [m.id, m]));
     const rows = lines.map((l: any) => {
       const m = byId.get(int(l.id));
@@ -138,7 +147,12 @@ export function createApp(o: AppOptions) {
       const all = parseOpts(m.options);
       const picked = [...new Set((Array.isArray(l.opts) ? l.opts : []).map((n: any) => Math.floor(int(n))))].sort((a: any, b: any) => a - b).map((n: any) => all[n]);
       if (picked.some((o) => !o)) throw new Error(`ตัวเลือกของ "${m.name}" เปลี่ยนไปแล้ว กรุณาเลือกใหม่`);
-      return { item_id: m.id, name: m.name, opts: picked.map((o) => o.name).join(", "), price: m.price + picked.reduce((s, o) => s + o.price, 0), qty, note: String(l.note ?? "").slice(0, 200) };
+      // options that share a group name are "choose exactly one" (pork / chicken / shrimp)
+      for (const g of new Set(all.map((o) => o.group).filter(Boolean))) {
+        const n = picked.filter((o) => o.group === g).length;
+        if (n !== 1) throw new Error(n ? `"${m.name}": เลือก "${g}" ได้อย่างเดียว` : `"${m.name}": กรุณาเลือก "${g}"`);
+      }
+      return { item_id: m.id, station: m.station === "bar" ? "bar" : "kitchen", name: m.name, opts: picked.map((o) => o.name).join(", "), price: m.price + picked.reduce((s, o) => s + o.price, 0), qty, note: String(l.note ?? "").slice(0, 200) };
     });
     let orderId = 0;
     await sql.begin(async (tx) => {
@@ -152,6 +166,14 @@ export function createApp(o: AppOptions) {
     return orderId;
   }
 
+  /** a staff password must be long enough and open exactly one account */
+  const staffPasswordProblem = async (pw: string, exceptId = 0) => {
+    if (pw.length < 4) return "รหัสพนักงานต้องยาวอย่างน้อย 4 ตัว";
+    if (await Bun.password.verify(pw, (await settings()).passwordHash)) return "รหัสพนักงานต้องไม่เหมือนรหัสเจ้าของร้าน";
+    for (const st of (await sql`select id, hash from staff`) as any[]) if (st.id !== exceptId && (await Bun.password.verify(pw, st.hash))) return "รหัสนี้มีพนักงานคนอื่นใช้อยู่ ตั้งรหัสอื่น";
+    return "";
+  };
+
   const lastOrderAt = new Map<number, number>();
   const loginFails = { n: 0, until: 0 };
 
@@ -164,6 +186,7 @@ export function createApp(o: AppOptions) {
     .get("/print/qr", page("print-qr.html"))
     .get("/print/receipt/:id", page("receipt.html"))
     .get("/print/ticket/:id", page("ticket.html"))
+    .get("/print/day", page("day.html"))
     .get("/assets/:file", ({ params, set }) => {
       if (!/^[\w.-]+\.(css|js|svg|png|jpg|woff2|html|mp3)$/.test(params.file)) return bad(set, 404, "not found");
       return new Response(Bun.file(join(WEB, "assets", params.file)), { headers: { "cache-control": "no-cache" } });
@@ -175,8 +198,8 @@ export function createApp(o: AppOptions) {
       const table = await tableByToken(params.token);
       if (!table) return bad(set, 404, "ไม่พบโต๊ะนี้ กรุณาสแกน QR บนโต๊ะอีกครั้ง หรือเรียกพนักงาน");
       const s = await settings();
-      const categories = await sql`select id, name from categories order by sort, id`;
-      const items: any[] = await sql`select id, category_id, name, detail, price, available, options, case when image is null then 0 else 1 end as has_image from items where deleted = 0 order by sort, id`;
+      const categories = await sql`select id, name, name_en from categories order by sort, id`;
+      const items: any[] = await sql`select id, category_id, name, name_en, detail, price, available, options, case when image is null then 0 else 1 end as has_image from items where deleted = 0 order by sort, id`;
       const bill = await openBill(table.id);
       const ordered = bill ? await billItems(bill.id) : [];
       return {
@@ -225,8 +248,9 @@ export function createApp(o: AppOptions) {
     // ---------------------------------------------------------------- first-time setup + login
     .get("/api/state", async ({ request }) => {
       const s = await settings();
-      const role = await roleOf(request);
-      return { setup: !!s.passwordHash, loggedIn: !!role, role, shop: s.shopName ?? "", needCode: !!o.setupCode && !s.passwordHash };
+      const me = await whoIs(request);
+      const role = me?.role ?? null;
+      return { setup: !!s.passwordHash, loggedIn: !!role, role, name: me?.name ?? "", shop: s.shopName ?? "", needCode: !!o.setupCode && !s.passwordHash };
     })
     .post("/api/setup", async ({ body, set }) => {
       const b = body as any;
@@ -243,21 +267,26 @@ export function createApp(o: AppOptions) {
       await sql`insert into tables ${sql(Array.from({ length: count }, (_, i) => ({ name: `โต๊ะ ${i + 1}`, token: token(8), sort: i + 1 })))}`;
       return { ok: true };
     })
-    .post("/api/login", async ({ body, set }) => {
+    .post("/api/login", async ({ body, set, request }) => {
       if (Date.now() < loginFails.until) return bad(set, 429, "ใส่รหัสผิดหลายครั้ง รอ 1 นาทีแล้วลองใหม่");
       const s = await settings();
       const given = String((body as any)?.password ?? "");
-      // the owner's password opens everything; the staff password (if the owner set one) opens the kitchen, tables and bills only
-      const role = s.passwordHash && (await Bun.password.verify(given, s.passwordHash)) ? "owner" : s.staffHash && (await Bun.password.verify(given, s.staffHash)) ? "staff" : null;
-      if (!role) {
+      // the owner's password opens everything; each employee has their own, which opens the kitchen, tables and bills only
+      let me: { role: string; id: number; name: string } | null = null;
+      if (s.passwordHash && (await Bun.password.verify(given, s.passwordHash))) me = { role: "owner", id: 0, name: "" };
+      else for (const st of (await sql`select id, name, hash from staff where active = 1 order by id`) as any[]) if (await Bun.password.verify(given, st.hash)) me = { role: "staff", id: st.id, name: st.name };
+      if (!me) {
         if (++loginFails.n >= 5) (loginFails.until = Date.now() + 60000), (loginFails.n = 0);
         return bad(set, 401, "รหัสผ่านไม่ถูกต้อง");
       }
       loginFails.n = 0;
       const t = token(24);
-      await sql`insert into sessions (token, created_at, role) values (${t}, ${now()}, ${role})`;
-      set.headers["set-cookie"] = `qro=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`;
-      return { ok: true, role };
+      // a login lasts 30 days; older ones (and the diary past 90 days) are cleared here
+      await sql`delete from sessions where created_at < ${new Date(Date.now() - 30 * 864e5).toISOString()}`;
+      await sql`delete from log where at < ${new Date(Date.now() - 90 * 864e5).toISOString()}`;
+      await sql`insert into sessions (token, created_at, role, staff_id, name) values (${t}, ${now()}, ${me.role}, ${me.id}, ${me.name})`;
+      set.headers["set-cookie"] = `qro=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${https(request) ? "; Secure" : ""}`;
+      return { ok: true, role: me.role, name: me.name };
     })
     .post("/api/logout", async ({ request, set }) => {
       const t = cookieOf(request);
@@ -279,16 +308,20 @@ export function createApp(o: AppOptions) {
         // kitchen screen: every dish not served yet, oldest first, and the tables calling for staff
         .get("/kitchen", async () => {
           const rows = await sql`
-            select oi.id, oi.order_id, oi.name, oi.opts, oi.qty, oi.note, oi.status, o.created_at, o.source, b.table_name
+            select oi.id, oi.order_id, oi.name, oi.opts, oi.qty, oi.note, oi.status, oi.station, o.created_at, o.source, b.table_name
             from order_items oi join orders o on o.id = oi.order_id join bills b on b.id = oi.bill_id
             where b.closed_at is null and oi.status in ('new', 'cooking', 'done') order by oi.id`;
           const calls = await sql`select id, table_name, created_at from calls where done = 0 order by id`;
           return { items: rows, calls };
         })
-        .post("/order-item/:id/status", async ({ params, body, set }) => {
+        .post("/order-item/:id/status", async ({ params, body, set, request }) => {
           const status = String((body as any)?.status);
           if (!STATUS.includes(status)) return bad(set, 400, "สถานะไม่ถูกต้อง");
           await sql`update order_items set status = ${status} where id = ${int(params.id)}`;
+          if (status === "cancel") {
+            const r = (await sql`select oi.name, oi.qty, oi.price, b.table_name from order_items oi join bills b on b.id = oi.bill_id where oi.id = ${int(params.id)}`)[0];
+            if (r) await note(request, "ยกเลิกรายการ", `${r.table_name}: ${r.qty}x ${r.name} (${(r.price * r.qty) / 100} บาท)`);
+          }
           ping();
           return { ok: true };
         })
@@ -307,8 +340,8 @@ export function createApp(o: AppOptions) {
 
         // menu
         .get("/menu", async () => ({
-          categories: await sql`select id, name, sort from categories order by sort, id`,
-          items: ((await sql`select id, category_id, name, detail, price, available, options, sort, case when image is null then 0 else 1 end as has_image from items where deleted = 0 order by sort, id`) as any[]).map((i) => ({ ...i, options: parseOpts(i.options) })),
+          categories: await sql`select id, name, name_en, station, sort from categories order by sort, id`,
+          items: ((await sql`select id, category_id, name, name_en, detail, price, available, options, sort, case when image is null then 0 else 1 end as has_image from items where deleted = 0 order by sort, id`) as any[]).map((i) => ({ ...i, options: parseOpts(i.options) })),
         }))
         .post("/category", async ({ body, set }) => {
           const name = String((body as any)?.name ?? "").trim().slice(0, 60);
@@ -319,9 +352,16 @@ export function createApp(o: AppOptions) {
           return { id: row.id };
         })
         .put("/category/:id", async ({ params, body, set }) => {
-          const name = String((body as any)?.name ?? "").trim().slice(0, 60);
-          if (!name) return bad(set, 400, "กรุณาใส่ชื่อหมวด");
-          await sql`update categories set name = ${name} where id = ${int(params.id)}`;
+          const b = body as any;
+          const id = int(params.id);
+          if (b && "name" in b) {
+            const name = String(b.name ?? "").trim().slice(0, 60);
+            if (!name) return bad(set, 400, "กรุณาใส่ชื่อหมวด");
+            await sql`update categories set name = ${name} where id = ${id}`;
+          }
+          if (b && "name_en" in b) await sql`update categories set name_en = ${String(b.name_en ?? "").trim().slice(0, 60)} where id = ${id}`;
+          // which screen this category's dishes go to (orders already placed keep theirs)
+          if (b?.station === "kitchen" || b?.station === "bar") await sql`update categories set station = ${b.station} where id = ${id}`;
           ping();
           return { ok: true };
         })
@@ -349,7 +389,7 @@ export function createApp(o: AppOptions) {
             if ((await roleOf(request)) !== "owner") return bad(set, 403, "แก้เมนูได้เฉพาะเจ้าของร้าน");
             const v = itemFrom(b);
             if (typeof v === "string") return bad(set, 400, v);
-            await sql`update items set category_id = ${v.category_id}, name = ${v.name}, detail = ${v.detail}, price = ${v.price}, available = ${v.available}, options = ${v.options} where id = ${id}`;
+            await sql`update items set category_id = ${v.category_id}, name = ${v.name}, name_en = ${v.name_en}, detail = ${v.detail}, price = ${v.price}, available = ${v.available}, options = ${v.options} where id = ${id}`;
             if (b.image !== undefined) await sql`update items set image = ${v.image} where id = ${id}`;
           }
           ping();
@@ -388,7 +428,7 @@ export function createApp(o: AppOptions) {
           return { id: row.id, name: `กลับบ้าน ${n}` };
         })
         // the customers changed seats, or two tables pay together
-        .post("/move-bill/:tableId", async ({ params, body, set }) => {
+        .post("/move-bill/:tableId", async ({ params, body, set, request }) => {
           const from = (await sql`select id, name, kind from tables where id = ${int(params.tableId)}`)[0];
           const to = (await sql`select id, name, kind from tables where id = ${int((body as any)?.to)}`)[0];
           if (!from || !to || from.id === to.id) return bad(set, 400, "เลือกโต๊ะปลายทาง");
@@ -407,9 +447,10 @@ export function createApp(o: AppOptions) {
             }
             await tx`update calls set table_id = ${to.id}, table_name = ${to.name} where table_id = ${from.id} and done = 0`;
             await tx`update tables set open = 1 where id = ${to.id}`;
-            if (from.kind === "takeaway") await tx`delete from tables where id = ${from.id}`;
+            if (from.kind !== "table") await tx`delete from tables where id = ${from.id}`;
             else await tx`update tables set open = 0 where id = ${from.id}`;
           });
+          await note(request, target ? "รวมบิล" : "ย้ายโต๊ะ", `${from.name} → ${to.name}`);
           ping();
           return { ok: true, merged: !!target };
         })
@@ -473,27 +514,66 @@ export function createApp(o: AppOptions) {
             return bad(set, 400, e.message);
           }
         })
-        .post("/bill-discount/:id", async ({ params, body, set }) => {
+        // some of the table pay on their own: the chosen dishes go to a new bill (its own short-lived "table")
+        .post("/split-bill/:id", async ({ params, body, set, request }) => {
+          const bill = (await sql`select * from bills where id = ${int(params.id)}`)[0];
+          if (!bill || bill.closed_at) return bad(set, 400, "บิลนี้ปิดไปแล้ว");
+          const lines: any[] = (await billItems(bill.id)).filter((i: any) => i.status !== "cancel");
+          const want = new Map<number, number>();
+          for (const w of Array.isArray((body as any)?.items) ? (body as any).items : []) {
+            const line = lines.find((l) => l.id === int(w?.id));
+            const qty = Math.floor(int(w?.qty));
+            if (!line || !(qty >= 1 && qty <= line.qty)) return bad(set, 400, "รายการที่เลือกไม่ถูกต้อง ลองใหม่อีกครั้ง");
+            want.set(line.id, qty);
+          }
+          if (!want.size) return bad(set, 400, "เลือกรายการที่จะแยกจ่ายก่อน");
+          if (lines.every((l) => want.get(l.id) === l.qty)) return bad(set, 400, "ต้องเหลืออย่างน้อย 1 รายการในบิลเดิม");
+          const n = int((await settings()).splitSeq) + 1;
+          await setSetting(db, "splitSeq", String(n));
+          const name = `${bill.table_name} (แยก ${n})`.slice(0, 40);
+          let tableId = 0;
+          await sql.begin(async (tx) => {
+            const t = (await tx`insert into tables (name, token, sort, kind, open) values (${name}, ${token(8)}, ${200000 + n}, 'split', 1) returning id`)[0];
+            tableId = t.id;
+            const nb = (await tx`insert into bills (table_id, table_name, opened_at) values (${t.id}, ${name}, ${now()}) returning id`)[0];
+            for (const [id, qty] of want) {
+              const l = lines.find((x) => x.id === id);
+              if (qty === l.qty) await tx`update order_items set bill_id = ${nb.id} where id = ${id}`;
+              else {
+                await tx`update order_items set qty = ${l.qty - qty} where id = ${id}`;
+                const full = (await tx`select * from order_items where id = ${id}`)[0];
+                const { id: _, ...copy } = full;
+                await tx`insert into order_items ${tx({ ...copy, qty, bill_id: nb.id })}`;
+              }
+            }
+          });
+          await note(request, "แยกบิล", `${bill.table_name} → ${name}`);
+          ping();
+          return { ok: true, tableId, name };
+        })
+        .post("/bill-discount/:id", async ({ params, body, set, request }) => {
           const discount = Math.round(Number((body as any)?.discount) * 100);
           if (!(discount >= 0 && discount <= 100_000_000)) return bad(set, 400, "ส่วนลดไม่ถูกต้อง");
-          const bill = (await sql`select id, closed_at from bills where id = ${int(params.id)}`)[0];
+          const bill = (await sql`select id, closed_at, table_name from bills where id = ${int(params.id)}`)[0];
           if (!bill || bill.closed_at) return bad(set, 400, "บิลนี้ปิดไปแล้ว");
           await sql`update bills set discount = ${discount} where id = ${bill.id}`;
+          await note(request, "ให้ส่วนลด", `${bill.table_name}: ${discount / 100} บาท`);
           ping();
           return { ok: true };
         })
-        .post("/close-bill/:id", async ({ params, body, set }) => {
+        .post("/close-bill/:id", async ({ params, body, set, request }) => {
           const method = String((body as any)?.method);
           if (!["cash", "transfer"].includes(method)) return bad(set, 400, "เลือกวิธีรับเงิน");
           const id = int(params.id);
-          const bill = (await sql`select id, table_id, closed_at, discount from bills where id = ${id}`)[0];
+          const bill = (await sql`select id, table_id, table_name, closed_at, discount from bills where id = ${id}`)[0];
           if (!bill || bill.closed_at) return bad(set, 400, "บิลนี้ปิดไปแล้ว");
           const m = sumsOf(totalOf(await billItems(id)), bill.discount, await settings());
           await sql`update order_items set status = 'served' where bill_id = ${id} and status in ('new', 'cooking', 'done')`;
           await sql`update bills set closed_at = ${now()}, pay_method = ${method}, subtotal = ${m.subtotal}, discount = ${m.discount}, service = ${m.service}, vat = ${m.vat}, total = ${m.total} where id = ${id}`;
           await sql`update calls set done = 1 where table_id = ${bill.table_id}`;
           await sql`update tables set open = 0 where id = ${bill.table_id}`;
-          await sql`delete from tables where id = ${bill.table_id} and kind = 'takeaway'`;
+          await sql`delete from tables where id = ${bill.table_id} and kind <> 'table'`;
+          await note(request, "รับเงิน ปิดบิล", `${bill.table_name}: ${m.total / 100} บาท (${method === "cash" ? "เงินสด" : "เงินโอน"})`);
           ping();
           return { ok: true, total: m.total };
         })
@@ -504,13 +584,13 @@ export function createApp(o: AppOptions) {
           const s = await settings();
           // a closed bill keeps the amounts it was paid with, even if the shop changes its rates later
           const sums = bill.closed_at && bill.subtotal != null ? { subtotal: bill.subtotal, discount: bill.discount, service: bill.service, vat: bill.vat, total: bill.total } : sumsOf(totalOf(items), bill.discount, s);
-          return { shop: s.shopName ?? "", bill, items, ...sums };
+          return { shop: s.shopName ?? "", address: s.shopAddress ?? "", taxId: s.taxId ?? "", bill, items, ...sums };
         })
         // the slip for the kitchen: one order
         .get("/ticket/:id", async ({ params, set }) => {
           const order = (await sql`select o.id, o.created_at, o.source, b.table_name from orders o join bills b on b.id = o.bill_id where o.id = ${int(params.id)}`)[0];
           if (!order) return bad(set, 404, "ไม่พบออเดอร์");
-          const items = await sql`select name, opts, qty, note from order_items where order_id = ${order.id} and status <> 'cancel' order by id`;
+          const items = await sql`select name, opts, qty, note, station from order_items where order_id = ${order.id} and status <> 'cancel' order by id`;
           return { shop: (await settings()).shopName ?? "", order, items };
         })
 
@@ -529,7 +609,8 @@ export function createApp(o: AppOptions) {
                 group by oi.name order by 2 desc, 1 limit 30`;
           const sum = (m: string) => bills.filter((b) => b.pay_method === m).reduce((s, b) => s + int(b.total), 0);
           const add = (k: string) => bills.reduce((s, b) => s + int(b[k]), 0);
-          return { bills, top, total: sum("cash") + sum("transfer"), cash: sum("cash"), transfer: sum("transfer"), discount: add("discount"), service: add("service"), vat: add("vat") };
+          const open: any[] = await sql`select table_name from bills where closed_at is null order by id`;
+          return { shop: (await settings()).shopName ?? "", open: open.map((b) => b.table_name), bills, top, total: sum("cash") + sum("transfer"), cash: sum("cash"), transfer: sum("transfer"), discount: add("discount"), service: add("service"), vat: add("vat") };
         })
 
         // settings
@@ -544,7 +625,8 @@ export function createApp(o: AppOptions) {
             serviceRate: percent(s.serviceRate),
             vatRate: percent(s.vatRate),
             requireOpen: s.requireOpen === "1",
-            hasStaffPassword: !!s.staffHash,
+            shopAddress: s.shopAddress ?? "",
+            taxId: s.taxId ?? "",
             envPublicUrl: o.publicUrl ?? "",
             base: await baseUrl(),
             lan: lanAddresses().map((a) => `http://${a}:${o.port}`),
@@ -567,6 +649,8 @@ export function createApp(o: AppOptions) {
           if (b?.serviceRate !== undefined) await setSetting(db, "serviceRate", String(percent(b.serviceRate)));
           if (b?.vatRate !== undefined) await setSetting(db, "vatRate", String(percent(b.vatRate)));
           if (b?.requireOpen !== undefined) await setSetting(db, "requireOpen", b.requireOpen ? "1" : "");
+          if (b?.shopAddress !== undefined) await setSetting(db, "shopAddress", String(b.shopAddress).trim().slice(0, 200));
+          if (b?.taxId !== undefined) await setSetting(db, "taxId", String(b.taxId).replace(/[\s-]/g, "").slice(0, 20));
           ping();
           return { ok: true };
         })
@@ -578,13 +662,44 @@ export function createApp(o: AppOptions) {
           await setSetting(db, "passwordHash", await Bun.password.hash(String(b.new)));
           return { ok: true };
         })
-        // a second, weaker password for employees: kitchen, tables and bills, but no reports, settings or menu prices
-        .post("/staff-password", async ({ body, set }) => {
-          const pw = String((body as any)?.password ?? "");
-          if (pw && pw.length < 4) return bad(set, 400, "รหัสพนักงานต้องยาวอย่างน้อย 4 ตัว");
-          if (pw && (await Bun.password.verify(pw, (await settings()).passwordHash))) return bad(set, 400, "รหัสพนักงานต้องไม่เหมือนรหัสเจ้าของร้าน");
-          await setSetting(db, "staffHash", pw ? await Bun.password.hash(pw) : "");
-          await sql`delete from sessions where role = 'staff'`;
+        // employees: each has a name and a password of their own (kitchen, tables and bills; no reports, settings or menu prices)
+        .get("/staff", async () => ({ staff: await sql`select id, name, active from staff order by id` }))
+        .post("/staff", async ({ body, set, request }) => {
+          const name = String((body as any)?.name ?? "").trim().slice(0, 40);
+          const wrong = name ? await staffPasswordProblem(String((body as any)?.password ?? "")) : "กรุณาใส่ชื่อพนักงาน";
+          if (wrong) return bad(set, 400, wrong);
+          const row = (await sql`insert into staff (name, hash) values (${name}, ${await Bun.password.hash(String((body as any).password))}) returning id`)[0];
+          await note(request, "เพิ่มพนักงาน", name);
+          return { id: row.id };
+        })
+        .put("/staff/:id", async ({ params, body, set }) => {
+          const b = body as any;
+          const id = int(params.id);
+          if (b?.name !== undefined) {
+            const name = String(b.name).trim().slice(0, 40);
+            if (!name) return bad(set, 400, "กรุณาใส่ชื่อพนักงาน");
+            await sql`update staff set name = ${name} where id = ${id}`;
+            await sql`update sessions set name = ${name} where staff_id = ${id}`;
+          }
+          if (b?.password !== undefined) {
+            const wrong = await staffPasswordProblem(String(b.password), id);
+            if (wrong) return bad(set, 400, wrong);
+            await sql`update staff set hash = ${await Bun.password.hash(String(b.password))} where id = ${id}`;
+            await sql`delete from sessions where staff_id = ${id}`;
+          }
+          return { ok: true };
+        })
+        .delete("/staff/:id", async ({ params, request }) => {
+          const st = (await sql`select name from staff where id = ${int(params.id)}`)[0];
+          await sql`delete from staff where id = ${int(params.id)}`;
+          await sql`delete from sessions where staff_id = ${int(params.id)} and role = 'staff'`;
+          if (st) await note(request, "ลบพนักงาน", st.name);
+          return { ok: true };
+        })
+        .get("/log", async () => ({ log: await sql`select at, who, what, detail from log order by id desc limit 200` }))
+        // a phone was lost, or an employee left with the tablet still logged in
+        .post("/logout-all", async ({ request }) => {
+          await sql`delete from sessions where token <> ${cookieOf(request) ?? ""}`;
           return { ok: true };
         })
         .get("/backup", async () => {
@@ -626,7 +741,7 @@ function wifiEsc(s: string) {
 }
 
 /** checks a menu item sent by the admin page; a string = what is wrong */
-function itemFrom(b: any): string | { category_id: number; name: string; detail: string; price: number; image: string | null; available: number; options: string } {
+function itemFrom(b: any): string | { category_id: number; name: string; detail: string; price: number; image: string | null; available: number; options: string; name_en: string } {
   const name = String(b?.name ?? "").trim().slice(0, 80);
   const price = Math.round(Number(b?.price) * 100);
   const image = b?.image ? String(b.image) : null;
@@ -635,13 +750,19 @@ function itemFrom(b: any): string | { category_id: number; name: string; detail:
   if (!int(b?.category_id)) return "กรุณาเลือกหมวด";
   if (image && (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 600_000)) return "รูปใหญ่เกินไป หรือไม่ใช่ไฟล์รูป";
   // extras the customer may tick, e.g. [{ name: "พิเศษ", price: 10 }] (price in baht, 0 = free)
-  const options: { name: string; price: number }[] = [];
-  for (const o of Array.isArray(b?.options) ? b.options.slice(0, 12) : []) {
+  const options: Opt[] = [];
+  for (const o of Array.isArray(b?.options) ? b.options.slice(0, 20) : []) {
     const n = String(o?.name ?? "").trim().slice(0, 40);
     const p = Math.round(Number(o?.price ?? 0) * 100);
     if (!n) continue;
     if (!(p >= 0 && p <= 1_000_000)) return `ราคาของตัวเลือก "${n}" ไม่ถูกต้อง`;
-    options.push({ name: n, price: p });
+    const opt: Opt = { name: n, price: p };
+    const en = String(o?.en ?? "").trim().slice(0, 40);
+    const group = String(o?.group ?? "").trim().slice(0, 30); // same group name = the customer must choose exactly one of them
+    if (en) opt.en = en;
+    if (group) opt.group = group;
+    options.push(opt);
   }
-  return { category_id: int(b.category_id), name, detail: String(b?.detail ?? "").trim().slice(0, 200), price, image, available: b?.available === false || b?.available === 0 ? 0 : 1, options: JSON.stringify(options) };
+  for (const g of new Set(options.map((o) => o.group).filter(Boolean))) if (options.filter((o) => o.group === g).length < 2) return `กลุ่ม "${g}" ต้องมีอย่างน้อย 2 ตัวเลือก`;
+  return { category_id: int(b.category_id), name, detail: String(b?.detail ?? "").trim().slice(0, 200), price, image, available: b?.available === false || b?.available === 0 ? 0 : 1, options: JSON.stringify(options), name_en: String(b?.name_en ?? "").trim().slice(0, 80) };
 }

@@ -3,7 +3,7 @@
 //   bun scripts/review.ts --quick    only the first scenes (to check the recorder)
 // The picture is a "stage" page (scripts/review/stage.html) holding the program in frames, a pointer and Thai captions.
 import { readFileSync, mkdirSync } from "node:fs";
-import { PASSWORD, sleep, startDemo } from "./lib-demo";
+import { PASSWORD, STAFF_PASSWORD, sleep, startDemo } from "./lib-demo";
 
 const quick = process.argv.includes("--quick");
 const out = quick ? "video/review-quick.mp4" : "video/QR-Order-review.mp4";
@@ -88,13 +88,17 @@ try {
   await until("pc", `d.querySelectorAll('[data-act="item-edit"]').length === 13`);
   await sleep(1200);
   await click("pc", '[data-act="item-edit"][data-id="1"]', 300);
-  await until("pc", `d.querySelectorAll('[data-act="opt-del"]').length === 3`);
-  await cap("2 · เมนู", "ตัวเลือกเสริมที่คิดเงินเพิ่ม เช่น พิเศษ +10 เพิ่มไข่ดาว +10 ใส่ได้ทุกเมนู", 5000);
+  await until("pc", `d.querySelectorAll('[data-act="opt-del"]').length === 5`);
+  await cap("2 · เมนู", "ตัวเลือกของเมนู: แบบต้องเลือก 1 อย่าง (หมูสับ / ไก่ / หมูกรอบ) และแบบติ๊กเพิ่ม (พิเศษ +10 เพิ่มไข่ดาว +10)", 6000);
+  await cap("2 · เมนู", "ใส่ชื่อภาษาอังกฤษได้ สำหรับลูกค้าต่างชาติ", 3500);
   await click("pc", '[data-act="modal-close"]', 600);
+  await S(`await S.scroll("pc", '[data-act="cat-station"][data-to="kitchen"]', "center")`);
+  await cap("2 · เมนู", "แต่ละหมวดเลือกได้ว่าส่งไปจอครัว หรือจอบาร์น้ำ", 4500);
   if (quick) throw "quick";
 
   // settings the viewer does not need to watch being typed
-  await api("PUT", "/api/s/settings", { shopName: "ครัวบ้านสวน", promptpay: "0812345678", wifiName: "KruaBaanSuan", wifiPassword: "aroi1234", publicUrl: "" });
+  await api("PUT", "/api/s/settings", { shopName: "ครัวบ้านสวน", shopAddress: "99 หมู่ 4 ต.บ้านสวน อ.เมือง จ.ชลบุรี 20000", promptpay: "0812345678", wifiName: "KruaBaanSuan", wifiPassword: "aroi1234", publicUrl: "" });
+  await api("POST", "/api/s/staff", { name: "สมศรี", password: STAFF_PASSWORD });
 
   // ---------------------------------------------------------------- 3 QR
   await click("pc", '[data-act="tab"][data-t="qr"]', 300);
@@ -115,11 +119,17 @@ try {
   await cap("4 · ลูกค้าสั่ง", "ลูกค้าเปิดกล้องมือถือส่อง QR บนโต๊ะ ไม่ต้องลงแอป ไม่ต้องสมัครสมาชิก", 4500);
   await go("phone", `/t/${token}`);
   await until("phone", `d.querySelector('[data-act="open"]')`);
+  await cap("4 · ลูกค้าสั่ง", "ลูกค้าต่างชาติกด EN เมนูเปลี่ยนเป็นภาษาอังกฤษ");
+  await click("phone", '[data-act="lang"]', 3500);
+  await click("phone", '[data-act="lang"]', 800);
   await cap("4 · ลูกค้าสั่ง", "เห็นเมนูของร้านทันที แตะเมนูที่อยากสั่ง", 2500);
   await click("phone", '[data-act="open"][data-id="1"]');
-  await cap("4 · ลูกค้าสั่ง", "ติ๊กตัวเลือกเสริม ราคาบวกให้เอง แตะคำสั้นๆ เช่น ไม่เผ็ด หรือพิมพ์บอกครัวเองได้");
-  await click("phone", '[data-act="opt"][data-n="0"]', 700);
-  await click("phone", '[data-act="opt"][data-n="1"]', 900);
+  await cap("4 · ลูกค้าสั่ง", "วงกลม = ต้องเลือก 1 อย่าง · สี่เหลี่ยม = ติ๊กเพิ่มได้ ราคาบวกให้เอง");
+  await click("phone", '[data-act="opt"][data-n="0"]', 900);
+  await click("phone", '[data-act="opt"][data-n="2"]', 900);
+  await click("phone", '[data-act="opt"][data-n="3"]', 700);
+  await click("phone", '[data-act="opt"][data-n="4"]', 900);
+  await cap("4 · ลูกค้าสั่ง", "แตะคำสั้นๆ เช่น ไม่เผ็ด หรือพิมพ์บอกครัวเองได้");
   await click("phone", '[data-act="quick"][data-q="ไม่เผ็ด"]', 400);
   await S(`const n = S.doc("phone").querySelector("#note"); n.scrollIntoView({ block: "center" }); for (const ch of " ไข่ดาวสุก") { n.value += ch; await S.wait(80); }`);
   await click("phone", '[data-act="item-qty"][data-d="1"]');
@@ -134,6 +144,10 @@ try {
   await until("pc", `d.querySelector('[data-act="next"]')`);
   await cap("5 · ครัว", "ออเดอร์ขึ้นจอครัวทันที พร้อมเสียงเตือน เห็นโต๊ะ จำนวน ตัวเลือกเสริม และหมายเหตุ", 5000);
   await cap("5 · ครัว", "กดรูปเครื่องพิมพ์เพื่อพิมพ์ใบออเดอร์ หรือเปิดให้พิมพ์เองทุกออเดอร์ใหม่", 4000);
+  await cap("5 · ครัว", "ร้านที่มีบาร์น้ำ: ตั้งจอของบาร์ให้เห็นเฉพาะเครื่องดื่ม ครัวเห็นเฉพาะอาหาร");
+  await click("pc", '[data-act="station"][data-s="bar"]', 3000);
+  await click("pc", '[data-act="station"][data-s="kitchen"]', 3000);
+  await click("pc", '[data-act="station"][data-s="all"]', 1200);
 
   // ---------------------------------------------------------------- 5 the kitchen
   await cap("5 · ครัว", "ครัวกดเริ่มทำ ลูกค้าเห็นสถานะเปลี่ยนบนมือถือเอง ไม่ต้องถามพนักงาน");
@@ -156,7 +170,7 @@ try {
   await click("pc", '[data-act="item-toggle"][data-id="10"]', 3500);
 
   // other tables, so the table screen and the report have something to show
-  const order = (i: number, items: [number, number][]) => api("POST", `/api/s/bill/${qr.tables[i].id}/order`, { items: items.map(([id, qty]) => ({ id, qty, note: "" })) });
+  const order = (i: number, items: [number, number][]) => api("POST", `/api/s/bill/${qr.tables[i].id}/order`, { items: items.map(([id, qty]) => ({ id, qty, note: "", opts: id === 1 ? [0] : [] })) });
   for (const [i, items, pay] of [[0, [[2, 2], [8, 2]], "cash"], [5, [[5, 1], [6, 1], [7, 1], [11, 3]], "transfer"], [6, [[3, 3], [11, 3]], "cash"], [1, [[4, 2], [8, 1], [11, 1]], "cash"]] as const) {
     await order(i, items as any);
     const b = await api("GET", `/api/s/bill/${qr.tables[i].id}`);
@@ -184,6 +198,20 @@ try {
   await cap("6 · เช็กบิล", "ลูกค้าย้ายที่นั่ง หรือสองโต๊ะจ่ายรวมกัน กดย้าย / รวมโต๊ะ");
   await click("pc", '[data-act="move"]', 3500);
   await click("pc", '[data-act="modal-close"]', 700);
+  await cap("6 · เช็กบิล", "ลูกค้าขอจ่ายแยก: เลือกรายการที่จะแยก ได้บิลใหม่ รับเงินทีละบิล");
+  await click("pc", '[data-act="split"]', 1500);
+  await S(`const b = [...S.doc("pc").querySelectorAll('[data-act="sp-all"]')].at(-1); b.dataset.pick = "1"`);
+  await click("pc", '[data-act="sp-all"][data-pick]', 1500);
+  await click("pc", '[data-act="split-go"]', 300);
+  await until("pc", `d.querySelector("h3")?.textContent.includes("(แยก 1)") && d.querySelector('[data-act="pay"]')`);
+  await sleep(3500);
+  await click("pc", '[data-act="pay"][data-m="cash"]', 1500);
+  await click("pc", '[data-act="ask-yes"]', 300);
+  await until("pc", `d.body.innerText.includes("พิมพ์ใบเสร็จ")`);
+  await sleep(2000);
+  await click("pc", '[data-act="modal-close"]', 800);
+  await click("pc", `[data-act="bill"][data-id="${table.id}"]`, 300);
+  await until("pc", `d.querySelector('[data-act="pay"]')`);
   await cap("6 · เช็กบิล", "รับเงินแล้วกดปิดโต๊ะ เลือกเงินสดหรือเงินโอน แล้วพิมพ์ใบเสร็จได้");
   await click("pc", '[data-act="pay"][data-m="transfer"]', 1500);
   await click("pc", '[data-act="ask-yes"]', 300);
@@ -215,6 +243,9 @@ try {
   await click("pc", '[data-act="tab"][data-t="report"]', 300);
   await until("pc", `d.body.innerText.includes("เมนูขายดี")`);
   await cap("7 · รายงาน", "ยอดขายวันนี้ จำนวนบิล แยกเงินสดกับเงินโอน และเมนูขายดี", 6000);
+  await cap("7 · รายงาน", "สิ้นวันกดพิมพ์สรุปยอด หรือดาวน์โหลดเป็นไฟล์ Excel (CSV) ให้คนทำบัญชี", 4500);
+  await S(`await S.scroll("pc", "section.mt-4", "center")`);
+  await cap("7 · รายงาน", "บันทึกการทำงาน: ใครยกเลิกรายการ ให้ส่วนลด รับเงิน ย้ายหรือแยกบิล เมื่อไร", 6000);
 
   // ---------------------------------------------------------------- 8 settings
   await click("pc", '[data-act="tab"][data-t="settings"]', 300);
@@ -224,8 +255,8 @@ try {
   await cap("8 · ตั้งค่า", "ใส่พร้อมเพย์ของร้าน และชื่อ Wi-Fi ที่จะพิมพ์ลงป้าย QR", 4000);
   await S(`await S.scroll("pc", "#st-open", "center")`);
   await cap("8 · ตั้งค่า", "ค่าบริการ ภาษีมูลค่าเพิ่ม และการเปิดโต๊ะ ตั้งที่นี่ครั้งเดียว", 4500);
-  await S(`await S.scroll("pc", "#sp-new", "center")`);
-  await cap("8 · ตั้งค่า", "รหัสแยกสำหรับพนักงาน: ใช้จอครัวและเช็กบิลได้ แต่ไม่เห็นยอดขาย และแก้ราคาไม่ได้", 5500);
+  await S(`await S.scroll("pc", "#sf-name", "center")`);
+  await cap("8 · ตั้งค่า", "พนักงานแต่ละคนมีรหัสของตัวเอง: ใช้จอครัวและเช็กบิลได้ แต่ไม่เห็นยอดขาย และแก้ราคาไม่ได้", 5500);
   await S(`await S.scroll("pc", "#st-dburl", "center")`);
   await cap("8 · ตั้งค่า", "เลือกฐานข้อมูลได้ 2 แบบ: SQLite (ไฟล์ในคอมร้าน) หรือ Supabase (ออนไลน์)", 5000);
   await cap("8 · ตั้งค่า", "สำรองให้เองทุกวัน และดาวน์โหลดทั้งร้านเป็นไฟล์เดียว ใช้ย้ายเครื่องหรือย้ายฐานข้อมูลได้", 4500);

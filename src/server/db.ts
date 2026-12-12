@@ -42,6 +42,8 @@ async function migrate({ sql, kind }: Db) {
        name text not null, price integer not null, qty integer not null, note text not null default '',
        status text not null default 'new')`,
     `create table if not exists calls (id ${id}, table_id integer not null, table_name text not null, created_at text not null, done integer not null default 0)`,
+    `create table if not exists staff (id ${id}, name text not null, hash text not null, active integer not null default 1)`,
+    `create table if not exists log (id ${id}, at text not null, who text not null, what text not null, detail text not null default '')`,
     `create index if not exists order_items_bill on order_items (bill_id)`,
     `create index if not exists bills_open on bills (table_id, closed_at)`,
   ];
@@ -62,16 +64,30 @@ async function migrate({ sql, kind }: Db) {
   await add("bills", "subtotal", "integer");
   await add("bills", "service", "integer");
   await add("bills", "vat", "integer");
+  // added in 0.3.0
+  await add("sessions", "staff_id", "integer not null default 0");
+  await add("sessions", "name", "text not null default ''");
+  await add("items", "name_en", "text not null default ''");
+  await add("categories", "name_en", "text not null default ''");
+  await add("categories", "station", "text not null default 'kitchen'"); // kitchen | bar: which screen its dishes go to
+  await add("order_items", "station", "text not null default 'kitchen'");
+  // 0.2.0 had one shared staff password: it becomes the first staff account
+  const old = (await sql`select value from settings where key = 'staffHash'`)[0]?.value;
+  if (old) {
+    await sql`insert into staff (name, hash) values (${"พนักงาน"}, ${old})`;
+    await sql`delete from settings where key = 'staffHash'`;
+    await sql`delete from sessions where role = 'staff'`;
+  }
 }
 
 /** everything in the shop as one JSON text (download, daily copy, moving between SQLite and Supabase) */
 export async function makeBackup({ sql }: Db): Promise<string> {
   const data: Record<string, any[]> = {};
   for (const t of TABLES) data[t] = await sql.unsafe(`select * from ${t}`);
-  return JSON.stringify({ app: "qr-order", version: 2, at: new Date().toISOString(), data });
+  return JSON.stringify({ app: "qr-order", version: 3, at: new Date().toISOString(), data });
 }
 
-export const TABLES = ["settings", "categories", "items", "tables", "bills", "orders", "order_items", "calls"] as const;
+export const TABLES = ["settings", "categories", "items", "tables", "bills", "orders", "order_items", "calls", "staff", "log"] as const;
 
 /** after rows were put in with their old ids (restore), Postgres' counters must move past them */
 export async function fixSequences({ sql, kind }: Db) {

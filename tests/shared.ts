@@ -159,30 +159,57 @@ export function suite(getDb: () => Db) {
     expect(t3.kind).toBe("table");
   });
 
-  test("staff password: kitchen and bills yes, reports, settings and menu prices no", async () => {
-    expect((await call("POST", "/api/s/staff-password", { password: "12" })).status).toBe(400);
-    expect((await call("POST", "/api/s/staff-password", { password: "newsecret" })).status).toBe(400);
-    expect((await call("POST", "/api/s/staff-password", { password: "staff99" })).status).toBe(200);
+  test("staff accounts: kitchen and bills yes, reports, settings and menu prices no; the diary says who did what", async () => {
+    expect((await call("POST", "/api/s/staff", { name: "", password: "staff99" })).status).toBe(400);
+    expect((await call("POST", "/api/s/staff", { name: "นิด", password: "12" })).status).toBe(400);
+    expect((await call("POST", "/api/s/staff", { name: "นิด", password: "newsecret" })).status).toBe(400); // the owner's
+    const nid = (await call("POST", "/api/s/staff", { name: "นิด", password: "staff99" })).json.id;
+    expect((await call("POST", "/api/s/staff", { name: "หน่อย", password: "staff99" })).status).toBe(400); // already used
+    const noi = (await call("POST", "/api/s/staff", { name: "หน่อย", password: "staff77" })).json.id;
     const owner = cookie;
     const login = await call("POST", "/api/login", { password: "staff99" });
-    expect(login.json.role).toBe("staff");
+    expect(login.json).toMatchObject({ role: "staff", name: "นิด" });
+    expect(login.res.headers.get("set-cookie")).not.toContain("Secure"); // plain http here
     cookie = login.res.headers.get("set-cookie")!.split(";")[0];
-    expect((await call("GET", "/api/state")).json.role).toBe("staff");
+    expect((await call("GET", "/api/state")).json).toMatchObject({ role: "staff", name: "นิด" });
     for (const p of ["/api/s/kitchen", "/api/s/tables", "/api/s/menu", `/api/s/bill/${t1.id}`]) expect((await call("GET", p)).status).toBe(200);
-    for (const p of ["/api/s/report?from=a&to=b", "/api/s/settings", "/api/s/backup", "/api/s/qr"]) expect((await call("GET", p)).status).toBe(403);
+    for (const p of ["/api/s/report?from=a&to=b", "/api/s/settings", "/api/s/backup", "/api/s/qr", "/api/s/staff", "/api/s/log"]) expect((await call("GET", p)).status).toBe(403);
     expect((await call("POST", "/api/s/item", { category_id: cat, name: "แอบเพิ่ม", price: 1 })).status).toBe(403);
     expect((await call("PUT", `/api/s/item/${pad}`, { category_id: cat, name: "ผัดกะเพราหมูสับ", price: 1 })).status).toBe(403);
     expect((await call("PUT", `/api/s/item/${pad}`, { available: false })).status).toBe(200);
     expect((await call("PUT", `/api/s/item/${pad}`, { available: true })).status).toBe(200);
-    expect((await call("POST", "/api/s/staff-password", { password: "" })).status).toBe(403);
+    expect((await call("POST", "/api/s/staff", { name: "x", password: "abcd" })).status).toBe(403);
+    expect((await call("POST", "/api/s/logout-all", {})).status).toBe(403);
     expect((await call("POST", "/api/s/restore", {})).status).toBe(403);
     expect((await call("POST", `/api/s/bill-discount/1`, { discount: 999 })).status).toBe(403);
+    expect((await call("PUT", `/api/s/category/${cat}`, { station: "bar" })).status).toBe(403);
     expect((await call("POST", `/api/s/bill/${t1.id}/order`, { items: [{ id: pad, qty: 1 }] })).status).toBe(200);
-    // the owner takes the staff password away: the staff login stops working at once
+    const mine = (await call("GET", `/api/s/bill/${t1.id}`)).json.items.at(-1);
+    expect((await call("POST", `/api/s/order-item/${mine.id}/status`, { status: "cancel" })).status).toBe(200);
+    // a https host (the proxy says so) gets a cookie that is only sent over https
+    const secure = await app.handle(new Request("http://localhost/api/login", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-proto": "https" }, body: JSON.stringify({ password: "staff77" }) }));
+    expect(secure.headers.get("set-cookie")).toContain("; Secure");
+    const noiCookie = secure.headers.get("set-cookie")!.split(";")[0];
+    // the owner reads the diary, renames, changes a password, removes an employee, logs every other device out
     cookie = owner;
-    expect((await call("POST", "/api/s/staff-password", { password: "" })).status).toBe(200);
+    const log = (await call("GET", "/api/s/log")).json.log;
+    expect(log[0]).toMatchObject({ who: "นิด", what: "ยกเลิกรายการ" });
+    expect(log[0].detail).toContain("ผัดกะเพราหมูสับ");
+    expect(log.some((l: any) => l.what === "ให้ส่วนลด" && l.who === "เจ้าของร้าน")).toBe(true);
+    expect(log.some((l: any) => l.what === "รับเงิน ปิดบิล")).toBe(true);
+    expect((await call("GET", "/api/s/staff")).json.staff.map((x: any) => x.name)).toEqual(["นิด", "หน่อย"]);
+    expect((await call("PUT", `/api/s/staff/${nid}`, { password: "staff77" })).status).toBe(400); // หน่อย's
+    expect((await call("PUT", `/api/s/staff/${nid}`, { name: "นิดหน่อย", password: "staff88" })).status).toBe(200);
     expect((await call("POST", "/api/login", { password: "staff99" })).status).toBe(401);
-    expect((await call("GET", "/api/s/settings")).json.hasStaffPassword).toBe(false);
+    expect((await call("POST", "/api/login", { password: "staff88" })).json.name).toBe("นิดหน่อย");
+    expect((await call("DELETE", `/api/s/staff/${noi}`)).status).toBe(200);
+    cookie = noiCookie;
+    expect((await call("GET", "/api/s/kitchen")).status).toBe(401);
+    cookie = owner;
+    expect((await call("POST", "/api/login", { password: "staff77" })).status).toBe(401);
+    expect((await call("POST", "/api/s/logout-all", {})).status).toBe(200);
+    expect((await call("GET", "/api/s/settings")).status).toBe(200); // this device stays in
+    expect((await call("DELETE", `/api/s/staff/${nid}`)).status).toBe(200);
   });
 
   test("open the table first, move and join tables, take-away", async () => {
@@ -225,5 +252,59 @@ export function suite(getDb: () => Db) {
     expect((await call("GET", `/api/s/receipt/${bill.bill.id}`)).json.bill.table_name).toBe("กลับบ้าน 1");
     expect((await call("POST", "/api/s/takeaway", {})).json.name).toBe("กลับบ้าน 2");
     expect((await call("PUT", "/api/s/settings", { shopName: "ร้านใหม่", requireOpen: false })).status).toBe(200);
+  });
+
+  test("choose-one options, English names, kitchen / bar screens", async () => {
+    const tables = (await call("GET", "/api/s/tables")).json.tables;
+    const t = tables[0];
+    const drinks = (await call("POST", "/api/s/category", { name: "เครื่องดื่ม" })).json.id;
+    expect((await call("PUT", `/api/s/category/${drinks}`, { station: "bar", name_en: "Drinks" })).status).toBe(200);
+    expect((await call("PUT", `/api/s/category/${drinks}`, { name: "" })).status).toBe(400);
+    const cola = (await call("POST", "/api/s/item", { category_id: drinks, name: "โคล่า", name_en: "Cola", price: 20 })).json.id;
+    // a group needs two choices or more
+    expect((await call("POST", "/api/s/item", { category_id: cat, name: "x", price: 5, options: [{ name: "หมู", group: "เนื้อ" }] })).status).toBe(400);
+    const kp = (await call("POST", "/api/s/item", { category_id: cat, name: "กะเพรา", name_en: "Basil stir-fry", price: 50, options: [{ name: "หมู", en: "Pork", group: "เนื้อ" }, { name: "กุ้ง", en: "Shrimp", price: 20, group: "เนื้อ" }, { name: "ไข่ดาว", en: "Fried egg", price: 10 }] })).json.id;
+    const seen = (await call("GET", `/api/t/${t.token}`, undefined, false)).json;
+    expect(seen.items.find((i: any) => i.id === kp)).toMatchObject({ name_en: "Basil stir-fry", options: [{ name: "หมู", en: "Pork", group: "เนื้อ", price: 0 }, { name: "กุ้ง", en: "Shrimp", group: "เนื้อ", price: 2000 }, { name: "ไข่ดาว", en: "Fried egg", price: 1000 }] });
+    expect(seen.categories.find((c: any) => c.id === drinks).name_en).toBe("Drinks");
+    const order = (opts: number[]) => call("POST", `/api/s/bill/${t.id}/order`, { items: [{ id: kp, qty: 1, opts }, { id: cola, qty: 2 }] });
+    expect((await order([2])).json.error).toContain("กรุณาเลือก");
+    expect((await order([0, 1])).json.error).toContain("อย่างเดียว");
+    expect((await order([1, 2])).status).toBe(200);
+    const k = (await call("GET", "/api/s/kitchen")).json.items;
+    expect(k.find((i: any) => i.name === "กะเพรา")).toMatchObject({ opts: "กุ้ง, ไข่ดาว", station: "kitchen" });
+    expect(k.find((i: any) => i.name === "โคล่า")).toMatchObject({ station: "bar", qty: 2 });
+  });
+
+  test("split a bill, shop address on the receipt, open bills in the report", async () => {
+    const t = (await call("GET", "/api/s/tables")).json.tables[0];
+    let bill = (await call("GET", `/api/s/bill/${t.id}`)).json; // กะเพรา 80 + 2 โคล่า 40 = 120
+    expect(bill.total).toBe(12000);
+    const kp = bill.items.find((i: any) => i.name === "กะเพรา");
+    const cola = bill.items.find((i: any) => i.name === "โคล่า");
+    expect((await call("POST", `/api/s/split-bill/${bill.bill.id}`, { items: [] })).status).toBe(400);
+    expect((await call("POST", `/api/s/split-bill/${bill.bill.id}`, { items: [{ id: cola.id, qty: 3 }] })).status).toBe(400);
+    expect((await call("POST", `/api/s/split-bill/${bill.bill.id}`, { items: [{ id: cola.id, qty: 2 }, { id: kp.id, qty: 1 }] })).status).toBe(400); // nothing would be left
+    const split = (await call("POST", `/api/s/split-bill/${bill.bill.id}`, { items: [{ id: cola.id, qty: 1 }] })).json;
+    expect(split.name).toBe(`${t.name} (แยก 1)`);
+    bill = (await call("GET", `/api/s/bill/${t.id}`)).json;
+    expect(bill.total).toBe(10000);
+    const part = (await call("GET", `/api/s/bill/${split.tableId}`)).json;
+    expect(part.items).toMatchObject([{ name: "โคล่า", qty: 1, price: 2000, station: undefined }].map(({ station, ...x }) => x));
+    expect(part.total).toBe(2000);
+    expect((await call("GET", "/api/s/kitchen")).json.items.filter((i: any) => i.name === "โคล่า").map((i: any) => i.table_name).sort()).toEqual([t.name, split.name].sort());
+    expect((await call("GET", "/api/s/qr")).json.tables.length).toBe(3);
+    expect((await call("PUT", "/api/s/settings", { shopName: "ร้านใหม่", shopAddress: "12 ถนนสุขใจ กรุงเทพฯ", taxId: "0-1055-12345-67-8" })).status).toBe(200);
+    expect((await call("POST", `/api/s/close-bill/${part.bill.id}`, { method: "cash" })).status).toBe(200);
+    expect((await call("GET", `/api/s/receipt/${part.bill.id}`)).json).toMatchObject({ address: "12 ถนนสุขใจ กรุงเทพฯ", taxId: "0105512345678", total: 2000 });
+    expect((await call("GET", "/api/s/tables")).json.tables.some((x: any) => x.kind === "split")).toBe(false);
+    const r = (await call("GET", `/api/s/report?from=2000-01-01&to=2999-01-01`)).json;
+    expect(r.open).toContain(t.name);
+    expect(r.shop).toBe("ร้านใหม่");
+    // the backup carries the new tables too
+    const backup = (await call("GET", "/api/s/backup")).json;
+    expect(backup.version).toBe(3);
+    expect(backup.data.log.length).toBeGreaterThan(3);
+    expect(backup.data.staff).toEqual([]);
   });
 }

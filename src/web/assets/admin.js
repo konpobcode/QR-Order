@@ -59,8 +59,8 @@ async function refresh() {
       if (bill && modal?.type === "bill") modal.bill = bill;
     } else if (want === "menu") next = await api("GET", "/api/s/menu");
     else if (want === "qr") next = await api("GET", "/api/s/qr");
-    else if (want === "report") next = await api("GET", `/api/s/report?${range2()}`);
-    else if (want === "settings") next = await api("GET", "/api/s/settings");
+    else if (want === "report") (next = await api("GET", `/api/s/report?${range2()}`)), (next.log = (await api("GET", "/api/s/log")).log);
+    else if (want === "settings") (next = await api("GET", "/api/s/settings")), (next.staff = (await api("GET", "/api/s/staff")).staff);
     if (want !== tab) return;
     d = next;
   } catch (e) {
@@ -107,7 +107,7 @@ function tablesHtml() {
         .map((t) => {
           const shut = d.requireOpen && !t.bill && !t.open; // the shop opens tables by hand, and this one is not open
           return `<button data-act="bill" data-id="${t.id}" class="relative overflow-hidden rounded-xl border p-4 text-left transition hover:border-stone-400 ${t.bill ? "border-amber-300 bg-amber-50" : shut ? "border-stone-200 bg-stone-100" : "border-stone-200 bg-white"}">${t.bill ? `<span class="absolute inset-y-0 left-0 w-1.5 ${t.bill.waiting ? "bg-amber-500" : "bg-brand-600"}"></span>` : ""}
-            <div class="flex items-center gap-2 text-lg font-semibold">${t.kind === "takeaway" ? icon("basket") : ""}${esc(t.name)}</div>
+            <div class="flex items-center gap-2 text-lg font-semibold">${t.kind === "takeaway" ? icon("basket") : t.kind === "split" ? icon("cash") : ""}${esc(t.name)}</div>
             ${
               t.bill
                 ? `<div class="price mt-2 text-2xl">฿${baht(t.bill.total)}</div>
@@ -136,10 +136,13 @@ function menuHtml() {
           const items = d.items.filter((i) => i.category_id === c.id);
           return `<section class="card overflow-hidden">
             <div class="flex items-center gap-2 border-b border-stone-100 bg-stone-50 px-4 py-3">
-              <h3 class="flex-1 text-lg font-semibold">${esc(c.name)} <span class="text-sm font-normal text-stone-400">${items.length} รายการ</span></h3>
+              <h3 class="flex-1 text-lg font-semibold">${esc(c.name)} ${c.name_en ? `<span class="text-sm font-normal text-stone-500">${esc(c.name_en)}</span> ` : ""}<span class="text-sm font-normal text-stone-400">${items.length} รายการ</span>
+                <span class="badge ml-1 align-middle ${c.station === "bar" ? "bg-sky-100 text-sky-800" : "bg-stone-100 text-stone-600"}">ส่งไป${c.station === "bar" ? "จอบาร์น้ำ" : "จอครัว"}</span></h3>
               ${
                 owner()
-                  ? `<button data-act="cat-edit" data-id="${c.id}" class="btn btn-soft btn-sm">เปลี่ยนชื่อ</button>
+                  ? `<button data-act="cat-station" data-id="${c.id}" data-to="${c.station === "bar" ? "kitchen" : "bar"}" class="btn btn-soft btn-sm">${c.station === "bar" ? "ย้ายไปจอครัว" : "ย้ายไปจอบาร์น้ำ"}</button>
+              <button data-act="cat-en" data-id="${c.id}" class="btn btn-soft btn-sm">ชื่ออังกฤษ</button>
+              <button data-act="cat-edit" data-id="${c.id}" class="btn btn-soft btn-sm">เปลี่ยนชื่อ</button>
               <button data-act="cat-del" data-id="${c.id}" class="btn btn-danger btn-sm">ลบหมวด</button>
               <button data-act="item-add" data-cat="${c.id}" class="btn btn-primary btn-sm">+ เพิ่มเมนู</button>`
                   : ""
@@ -151,7 +154,7 @@ function menuHtml() {
                   .map(
                     (i) => `<div class="flex items-center gap-3 px-4 py-2.5">
                       ${i.has_image ? `<img src="/api/img/${i.id}?v=${Date.now()}" alt="" class="h-12 w-12 flex-none rounded-lg object-cover" />` : `<div class="grid h-12 w-12 flex-none place-items-center rounded-lg bg-stone-100 text-xl text-stone-300">${icon("plate")}</div>`}
-                      <div class="min-w-0 flex-1"><div class="truncate font-medium ${i.available ? "" : "text-stone-400"}">${esc(i.name)}</div>${i.detail ? `<div class="truncate text-sm text-stone-500">${esc(i.detail)}</div>` : ""}${i.options.length ? `<div class="truncate text-sm text-brand-700">ตัวเลือกเสริม: ${esc(i.options.map((o) => o.name + (o.price ? ` +${baht(o.price)}` : "")).join(" · "))}</div>` : ""}</div>
+                      <div class="min-w-0 flex-1"><div class="truncate font-medium ${i.available ? "" : "text-stone-400"}">${esc(i.name)}${i.name_en ? ` <span class="text-sm font-normal text-stone-500">${esc(i.name_en)}</span>` : ""}</div>${i.detail ? `<div class="truncate text-sm text-stone-500">${esc(i.detail)}</div>` : ""}${i.options.length ? `<div class="truncate text-sm text-brand-700">ตัวเลือก: ${esc(i.options.map((o) => (o.group ? `[${o.group}] ` : "") + o.name + (o.price ? ` +${baht(o.price)}` : "")).join(" · "))}</div>` : ""}</div>
                       <div class="w-20 flex-none text-right font-semibold">฿${baht(i.price)}</div>
                       <button data-act="item-toggle" data-id="${i.id}" data-on="${i.available}" class="flex w-24 flex-none items-center gap-2 text-sm ${i.available ? "text-brand-700" : "text-stone-400"}">
                         <span class="relative h-6 w-11 rounded-full transition ${i.available ? "bg-brand-500" : "bg-stone-300"}"><span class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${i.available ? "left-[22px]" : "left-0.5"}"></span></span>${i.available ? "มีขาย" : "หมด"}</button>
@@ -201,6 +204,8 @@ function reportHtml() {
   const box = (label, value, cls = "") => `<div class="card p-4"><div class="text-sm text-stone-500">${label}</div><div class="mt-1 text-2xl font-semibold ${cls}">${value}</div></div>`;
   return `
     <div class="mb-4 flex flex-wrap items-center gap-2"><h2 class="mr-auto text-xl font-bold">รายงานยอดขาย</h2>
+      <a href="/print/day?${range2()}" target="_blank" class="btn btn-soft btn-sm">${icon("printer")} พิมพ์สรุปยอด</a>
+      <button data-act="csv" class="btn btn-soft btn-sm">${icon("download")} ไฟล์ Excel (CSV)</button><span class="mx-1 h-6 w-px bg-stone-300"></span>
       ${R.map(([k, t]) => `<button data-act="range" data-r="${k}" class="btn btn-sm ${range === k ? "btn-primary" : "btn-soft"}">${t}</button>`).join("")}</div>
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       ${box("ยอดขายรวม", "฿" + baht(d.total), "text-brand-700")}${box("จำนวนบิล", d.bills.length)}${box("เงินสด", "฿" + baht(d.cash))}${box("เงินโอน", "฿" + baht(d.transfer))}
@@ -230,7 +235,13 @@ function reportHtml() {
           }
         </div>
       </section>
-    </div>`;
+    </div>
+    ${d.open.length ? `<p class="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm"><b>ยังไม่ได้ปิดบิล ${d.open.length} โต๊ะ:</b> ${esc(d.open.join(", "))} — ยอดของโต๊ะเหล่านี้ยังไม่อยู่ในรายงาน</p>` : ""}
+    <section class="card mt-4 p-4"><h3 class="font-semibold">บันทึกการทำงาน</h3><p class="mb-3 text-sm text-stone-500">ใครยกเลิกรายการ ให้ส่วนลด รับเงิน ย้ายหรือแยกบิล (200 รายการล่าสุด เก็บ 90 วัน)</p>
+      <div class="max-h-96 divide-y divide-stone-100 overflow-y-auto">
+        ${d.log.map((l) => `<div class="flex gap-3 py-1.5 text-sm"><span class="w-28 flex-none text-stone-500">${dateTH(l.at)} ${timeTH(l.at)}</span><span class="w-24 flex-none truncate font-medium">${esc(l.who)}</span><span class="w-32 flex-none">${esc(l.what)}</span><span class="min-w-0 flex-1 text-stone-600">${esc(l.detail)}</span></div>`).join("") || `<p class="py-6 text-center text-stone-400">ยังไม่มีบันทึก</p>`}
+      </div>
+    </section>`;
 }
 
 function settingsHtml() {
@@ -240,6 +251,8 @@ function settingsHtml() {
     <div class="grid items-start gap-4 lg:grid-cols-2">
       <section class="card space-y-4 p-5"><h3 class="font-semibold">ข้อมูลร้าน</h3>
         ${f("st-shop", "ชื่อร้าน", d.shopName)}
+        ${f("st-addr", "ที่อยู่ร้าน (พิมพ์ในใบเสร็จ ไม่ใส่ก็ได้)", d.shopAddress, 'maxlength="200"')}
+        ${f("st-tax", "เลขประจำตัวผู้เสียภาษี (ไม่ใส่ก็ได้)", d.taxId, 'inputmode="numeric" maxlength="20"')}
         ${f("st-pp", "พร้อมเพย์ของร้าน (เบอร์มือถือ หรือเลขบัตรประชาชน)", d.promptpay, 'inputmode="numeric" placeholder="เว้นว่างได้ถ้าไม่รับโอน"', "ใส่แล้วหน้าบิลจะมี QR ให้ลูกค้าสแกนจ่ายตามยอด ตรวจสอบชื่อบัญชีที่ขึ้นในแอปธนาคารก่อนใช้จริง")}
         <h3 class="pt-2 font-semibold">Wi-Fi ของร้าน (สำหรับแบบ Wi-Fi ร้าน)</h3>
         ${f("st-wn", "ชื่อ Wi-Fi", d.wifiName, 'placeholder="เว้นว่างได้"', "ใส่แล้วป้าย QR จะมี QR ต่อ Wi-Fi ให้ลูกค้าสแกนก่อน")}
@@ -272,15 +285,17 @@ function settingsHtml() {
                  <button data-act="db-save" class="btn btn-soft w-full">เปลี่ยนฐานข้อมูล</button>`
           }
         </section>
-        <section class="card space-y-3 p-5"><h3 class="font-semibold">รหัสสำหรับพนักงาน <span class="badge ${d.hasStaffPassword ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-600"}">${d.hasStaffPassword ? "ตั้งไว้แล้ว" : "ยังไม่ได้ตั้ง"}</span></h3>
-          <p class="text-sm text-stone-500">พนักงานเข้าด้วยรหัสนี้จะใช้ได้แค่ จอครัว โต๊ะ/บิล รับเงิน และปิด "ของหมด" — ไม่เห็นรายงาน ตั้งค่า และแก้ราคาเมนูไม่ได้</p>
-          <input id="sp-new" data-keep class="input" type="password" placeholder="รหัสพนักงานใหม่ (อย่างน้อย 4 ตัว)" autocomplete="new-password" />
-          <div class="flex gap-3"><button data-act="sp-save" class="btn btn-soft flex-1">${d.hasStaffPassword ? "เปลี่ยนรหัสพนักงาน" : "ตั้งรหัสพนักงาน"}</button>${d.hasStaffPassword ? `<button data-act="sp-off" class="btn btn-danger">ยกเลิกรหัสนี้</button>` : ""}</div>
+        <section class="card space-y-3 p-5"><h3 class="font-semibold">พนักงาน <span class="badge bg-stone-100 text-stone-600">${d.staff.length} คน</span></h3>
+          <p class="text-sm text-stone-500">พนักงานแต่ละคนมีรหัสของตัวเอง เข้าแล้วใช้ได้แค่ จอครัว โต๊ะ/บิล รับเงิน และปิด "ของหมด" — ไม่เห็นรายงาน ตั้งค่า แก้ราคาเมนู หรือให้ส่วนลดไม่ได้ ชื่อจะขึ้นใน "บันทึกการทำงาน" ของแท็บรายงาน</p>
+          ${d.staff.length ? `<div class="divide-y divide-stone-100 rounded-lg border border-stone-200">${d.staff.map((st) => `<div class="flex items-center gap-2 px-3 py-2"><span class="min-w-0 flex-1 truncate font-medium">${esc(st.name)}</span><button data-act="staff-pw" data-id="${st.id}" data-name="${esc(st.name)}" class="btn btn-soft btn-sm">เปลี่ยนรหัส</button><button data-act="staff-del" data-id="${st.id}" data-name="${esc(st.name)}" class="btn btn-danger btn-sm">ลบ</button></div>`).join("")}</div>` : ""}
+          <div class="flex gap-2"><input id="sf-name" data-keep class="input min-w-0 flex-1" placeholder="ชื่อพนักงาน" maxlength="40" /><input id="sf-pw" data-keep class="input min-w-0 flex-1" type="password" placeholder="รหัส (อย่างน้อย 4 ตัว)" autocomplete="new-password" /></div>
+          <button data-act="staff-add" class="btn btn-soft w-full">+ เพิ่มพนักงาน</button>
         </section>
         <section class="card space-y-3 p-5"><h3 class="font-semibold">เปลี่ยนรหัสผ่านเจ้าของร้าน</h3>
           <input id="pw-old" data-keep class="input" type="password" placeholder="รหัสผ่านเดิม" autocomplete="current-password" />
           <input id="pw-new" data-keep class="input" type="password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)" autocomplete="new-password" />
           <button data-act="pw-save" class="btn btn-soft w-full">เปลี่ยนรหัสผ่าน</button>
+          <button data-act="logout-all" class="btn btn-danger w-full">ออกจากระบบทุกเครื่อง (ยกเว้นเครื่องนี้)</button>
         </section>
         <p class="px-1 text-sm text-stone-500">รูปเมนูตัวอย่างเป็นภาพถ่ายจริงที่ใช้ได้ฟรี <a href="/assets/sample-credits.html" target="_blank" class="underline">ดูเครดิตผู้ถ่ายและฟอนต์</a></p>
       </div>
@@ -298,28 +313,33 @@ function modalHtml() {
       <div class="mt-5 flex gap-3"><button data-act="modal-close" class="btn btn-soft flex-1">ไม่</button><button data-act="ask-yes" class="btn ${m.danger ? "bg-red-600 text-white" : "btn-primary"} flex-1">${esc(m.yes)}</button></div>`);
   if (m.type === "text")
     return wrap(`<h3 class="text-lg font-semibold">${esc(m.title)}</h3>
-      <form data-form="text" class="mt-3"><input id="m-text" data-keep class="input" value="${esc(m.value)}" placeholder="${esc(m.placeholder ?? "")}" maxlength="60" autofocus />
+      <form data-form="text" class="mt-3"><input id="m-text" data-keep class="input" ${m.secret ? 'type="password" autocomplete="new-password"' : ""} value="${esc(m.value)}" placeholder="${esc(m.placeholder ?? "")}" maxlength="60" autofocus />
       <div class="mt-5 flex gap-3"><button type="button" data-act="modal-close" class="btn btn-soft flex-1">ยกเลิก</button><button class="btn btn-primary flex-1">บันทึก</button></div></form>`);
   if (m.type === "item") {
     const i = m.item;
     return wrap(`<h3 class="text-lg font-semibold">${i.id ? "แก้ไขเมนู" : "เพิ่มเมนู"}</h3>
       <form data-form="item" class="mt-3 space-y-3">
-        <div><label class="label" for="i-name">ชื่อเมนู</label><input id="i-name" data-keep class="input" value="${esc(i.name ?? "")}" maxlength="80" autofocus /></div>
+        <div class="flex gap-3"><div class="flex-1"><label class="label" for="i-name">ชื่อเมนู</label><input id="i-name" data-keep class="input" value="${esc(i.name ?? "")}" maxlength="80" autofocus /></div>
+          <div class="flex-1"><label class="label" for="i-en">ชื่อภาษาอังกฤษ (ไม่ใส่ก็ได้)</label><input id="i-en" data-keep class="input" value="${esc(i.name_en ?? "")}" maxlength="80" placeholder="เช่น Basil pork with rice" /></div></div>
         <div class="flex gap-3"><div class="flex-1"><label class="label" for="i-price">ราคา (บาท)</label><input id="i-price" data-keep class="input" type="number" min="0" step="0.5" value="${i.id ? i.price / 100 : ""}" /></div>
           <div class="flex-1"><label class="label" for="i-cat">หมวด</label><select id="i-cat" data-keep class="input">${d.categories.map((c) => `<option value="${c.id}" ${c.id === i.category_id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div></div>
         <div><label class="label" for="i-detail">คำอธิบายสั้นๆ (ไม่ใส่ก็ได้)</label><input id="i-detail" data-keep class="input" value="${esc(i.detail ?? "")}" maxlength="200" /></div>
-        <div><span class="label">ตัวเลือกเสริมที่ลูกค้าติ๊กเพิ่มได้ (ไม่ใส่ก็ได้)</span>
+        <div><span class="label">ตัวเลือกของเมนูนี้ (ไม่ใส่ก็ได้)</span>
           <div class="space-y-2">
+            ${m.opts.length ? `<div class="flex gap-2 text-xs font-semibold text-stone-500"><span class="min-w-0 flex-[3]">ชื่อตัวเลือก</span><span class="min-w-0 flex-[3]">ชื่ออังกฤษ</span><span class="min-w-0 flex-[3]">กลุ่ม "เลือก 1 อย่าง"</span><span class="w-20 flex-none">บวกเพิ่ม ฿</span><span class="w-11 flex-none"></span></div>` : ""}
             ${m.opts
               .map(
-                (o) => `<div class="flex items-center gap-2"><input id="o-name-${o.k}" data-keep class="input min-w-0 flex-1" value="${esc(o.name)}" placeholder="เช่น พิเศษ / เพิ่มไข่ดาว / หมูกรอบ" maxlength="40" />
-                  <span class="flex-none text-stone-500">+฿</span><input id="o-price-${o.k}" data-keep class="input w-24 flex-none" type="number" min="0" step="0.5" value="${o.price}" placeholder="0" />
+                (o) => `<div class="flex items-center gap-2"><input id="o-name-${o.k}" data-keep class="input min-w-0 flex-[3]" value="${esc(o.name)}" placeholder="เช่น พิเศษ / หมู" maxlength="40" />
+                  <input id="o-en-${o.k}" data-keep class="input min-w-0 flex-[3]" value="${esc(o.en ?? "")}" placeholder="Extra / Pork" maxlength="40" />
+                  <input id="o-group-${o.k}" data-keep class="input min-w-0 flex-[3]" value="${esc(o.group ?? "")}" placeholder="เว้นว่าง = ติ๊กเพิ่ม" maxlength="30" list="o-groups" />
+                  <input id="o-price-${o.k}" data-keep class="input w-20 flex-none" type="number" min="0" step="0.5" value="${o.price}" placeholder="0" />
                   <button type="button" data-act="opt-del" data-k="${o.k}" title="ลบตัวเลือกนี้" class="grid h-11 w-11 flex-none place-items-center rounded-lg border border-stone-300 text-red-600">${icon("x")}</button></div>`,
               )
               .join("")}
+            <datalist id="o-groups">${[...new Set(m.opts.map((o) => o.group).filter(Boolean))].map((g) => `<option value="${esc(g)}"></option>`).join("")}</datalist>
             <button type="button" data-act="opt-add" class="btn btn-soft btn-sm">+ เพิ่มตัวเลือก</button>
           </div>
-          <p class="mt-1 text-sm text-stone-500">ราคาที่ใส่จะบวกเพิ่มจากราคาเมนู ใส่ 0 = ไม่คิดเงินเพิ่ม</p></div>
+          <p class="mt-1 text-sm text-stone-500"><b>ติ๊กเพิ่ม</b> (เว้นช่องกลุ่มว่าง): ลูกค้าเลือกกี่อย่างก็ได้ เช่น พิเศษ, เพิ่มไข่ดาว · <b>เลือก 1 อย่าง</b>: พิมพ์ชื่อกลุ่มเดียวกันในตัวเลือกที่ให้เลือกแทนกัน เช่น หมู / ไก่ / กุ้ง ใส่กลุ่ม "เนื้อสัตว์" ลูกค้าต้องเลือก 1 อย่างจึงสั่งได้</p></div>
         <div><span class="label">รูป (ไม่ใส่ก็ได้)</span>
           <div class="flex items-center gap-3">
             ${m.image ? `<img src="${m.image}" alt="" class="h-20 w-20 rounded-xl object-cover" />` : i.has_image && m.image !== null ? `<img src="/api/img/${i.id}?v=${Date.now()}" alt="" class="h-20 w-20 rounded-xl object-cover" />` : `<div class="grid h-20 w-20 place-items-center rounded-xl bg-stone-100 text-2xl text-stone-300">${icon("plate")}</div>`}
@@ -327,7 +347,16 @@ function modalHtml() {
             ${m.image || (i.has_image && m.image !== null) ? `<button type="button" data-act="img-clear" class="btn btn-danger btn-sm">เอารูปออก</button>` : ""}
           </div></div>
         <div class="flex gap-3 pt-2"><button type="button" data-act="modal-close" class="btn btn-soft flex-1">ยกเลิก</button><button class="btn btn-primary flex-1">บันทึก</button></div>
-      </form>`);
+      </form>`, true);
+  }
+  if (m.type === "split") {
+    const lines = m.bill.items.filter((i) => i.status !== "cancel");
+    return wrap(`<h3 class="text-lg font-semibold">แยกจ่าย · ${esc(m.bill.table.name)}</h3><p class="mt-1 text-sm text-stone-500">ใส่จำนวนของแต่ละรายการที่จะแยกไปเป็นบิลใหม่ (0 = อยู่บิลเดิม) แล้วรับเงินทีละบิล</p>
+      <div class="mt-3 divide-y divide-stone-100 rounded-xl border border-stone-200">
+        ${lines.map((i) => `<div class="flex items-center gap-3 px-3 py-2"><span class="min-w-0 flex-1"><span class="font-medium">${esc(i.name)}</span>${i.opts ? `<span class="block text-sm text-stone-600">+ ${esc(i.opts)}</span>` : ""}<span class="block text-sm text-stone-500">มี ${i.qty} · ฿${baht(i.price)} ต่อชิ้น</span></span>
+          <button type="button" data-act="sp-all" data-id="${i.id}" data-q="${i.qty}" class="btn btn-soft btn-sm">ทั้งหมด</button><input id="sp-${i.id}" data-keep class="input w-20 flex-none" type="number" min="0" max="${i.qty}" value="0" /></div>`).join("")}
+      </div>
+      <div class="mt-5 flex gap-3"><button data-act="modal-close" class="btn btn-soft flex-1">ยกเลิก</button><button data-act="split-go" class="btn btn-primary flex-1">แยกเป็นบิลใหม่</button></div>`);
   }
   if (m.type === "paid")
     return wrap(`<div class="text-center"><div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-brand-100 text-3xl text-brand-700">${icon("check")}</div><h3 class="mt-2 text-xl font-bold">ปิดบิล ${esc(m.name)} แล้ว</h3><p class="price mt-1 text-3xl">฿${baht(m.total)}</p>
@@ -347,12 +376,13 @@ function modalHtml() {
     return wrap(
       `<div class="flex flex-wrap items-center gap-2"><h3 class="mr-auto text-xl font-bold">${esc(b.table.name)}</h3>
         ${b.bill ? `<button data-act="move" class="btn btn-soft btn-sm">${icon("right")} ย้าย / รวมโต๊ะ</button>` : ""}
+        ${b.bill && (active.length > 1 || active.some((i) => i.qty > 1)) ? `<button data-act="split" class="btn btn-soft btn-sm">แยกจ่าย</button>` : ""}
         ${b.bill && owner() ? `<button data-act="discount" class="btn btn-soft btn-sm">ส่วนลด</button>` : ""}
         ${b.bill && active.length ? `<a href="/print/receipt/${b.bill.id}" target="_blank" class="btn btn-soft btn-sm">${icon("printer")} ใบแจ้งยอด</a>` : ""}
-        ${owner() && b.table.kind !== "takeaway" ? `<button data-act="table-rename" class="btn btn-soft btn-sm">เปลี่ยนชื่อโต๊ะ</button>` : ""}${b.bill || !owner() ? "" : `<button data-act="table-del" class="btn btn-danger btn-sm">ลบโต๊ะ</button>`}
+        ${owner() && b.table.kind === "table" ? `<button data-act="table-rename" class="btn btn-soft btn-sm">เปลี่ยนชื่อโต๊ะ</button>` : ""}${b.bill || !owner() ? "" : `<button data-act="table-del" class="btn btn-danger btn-sm">ลบโต๊ะ</button>`}
         <button data-act="modal-close" class="btn btn-soft btn-sm">${icon("x")} ปิด</button></div>
       ${
-        b.requireOpen && !b.bill && b.table.kind !== "takeaway"
+        b.requireOpen && !b.bill && b.table.kind === "table"
           ? `<div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${b.table.open ? "border-brand-200 bg-brand-50" : "border-stone-300 bg-stone-100"}"><div class="flex-1"><b>${b.table.open ? "โต๊ะนี้เปิดอยู่" : "โต๊ะนี้ปิดอยู่"}</b><div class="text-sm text-stone-600">${b.table.open ? "ลูกค้าสแกน QR แล้วสั่งได้เลย" : "ลูกค้าสแกนแล้วเห็นเมนู แต่ยังสั่งไม่ได้"}</div></div>
               <button data-act="table-open" data-open="${b.table.open ? 0 : 1}" class="btn ${b.table.open ? "btn-soft" : "btn-primary"}">${b.table.open ? "ปิดโต๊ะ" : "เปิดโต๊ะให้ลูกค้าสั่ง"}</button></div>`
           : ""
@@ -384,7 +414,7 @@ function modalHtml() {
           <div class="mt-4 rounded-xl bg-stone-50 p-3"><div class="mb-2 text-sm font-medium text-stone-600">สั่งให้ลูกค้า (กรณีลูกค้าไม่สะดวกสแกน)</div>
             <div class="flex flex-wrap gap-2">
               <select id="b-item" data-keep class="input basis-full">${pick.map((i) => `<option value="${i.id}">${esc(i.name)} — ฿${baht(i.price)}</option>`).join("")}</select>
-              ${chosen?.options.length ? `<div class="flex basis-full flex-wrap gap-2">${chosen.options.map((o, n) => `<button type="button" data-act="s-opt" data-n="${n}" class="rounded-full border px-3 py-1.5 text-sm font-medium ${m.sOpts?.includes(n) ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white"}">${esc(o.name)}${o.price ? ` +${baht(o.price)}` : ""}</button>`).join("")}</div>` : ""}
+              ${chosen?.options.length ? `<div class="flex basis-full flex-wrap gap-2">${chosen.options.map((o, n) => `<button type="button" data-act="s-opt" data-n="${n}" class="rounded-full border px-3 py-1.5 text-sm font-medium ${m.sOpts?.includes(n) ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white"}">${o.group ? `<span class="font-normal opacity-70">${esc(o.group)}: </span>` : ""}${esc(o.name)}${o.price ? ` +${baht(o.price)}` : ""}</button>`).join("")}</div>` : ""}
               <input id="b-qty" data-keep class="input w-20 flex-none" type="number" min="1" max="99" value="1" />
               <input id="b-note" data-keep class="input min-w-0 flex-1" placeholder="หมายเหตุ" maxlength="200" />
               <button data-act="staff-order" class="btn btn-primary">ส่งเข้าครัว</button>
@@ -413,7 +443,7 @@ function render() {
   paint(
     app,
     `<header class="sticky top-0 z-30 border-b border-stone-200 bg-white">
-      <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 pt-3">${logo(34)}<h1 class="flex-1 truncate text-lg font-bold">${esc(state.shop)}${owner() ? "" : ` <span class="badge bg-sky-100 align-middle text-sky-800">พนักงาน</span>`}</h1>
+      <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 pt-3">${logo(34)}<h1 class="flex-1 truncate text-lg font-bold">${esc(state.shop)}${owner() ? "" : ` <span class="badge bg-sky-100 align-middle text-sky-800">พนักงาน · ${esc(state.name)}</span>`}</h1>
         <a href="/kitchen" target="_blank" class="btn btn-soft btn-sm">${icon("pot")} เปิดจอครัว</a>
         <button data-act="logout" class="btn btn-sm text-stone-500 hover:text-stone-800">${icon("out")} ออก</button></div>
       <nav class="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3">${tabs().map(([k, t, ic]) => `<button data-act="tab" data-t="${k}" class="flex items-center gap-2 border-b-[3px] px-3 py-2.5 font-semibold whitespace-nowrap ${tab === k ? "border-brand-600 text-brand-800" : "border-transparent text-stone-500 hover:text-stone-800"}">${icon(ic)}${t}</button>`).join("")}</nav>
@@ -434,7 +464,7 @@ const run = async (fn, okText) => {
 };
 let optKey = 0; // names the rows of the extras editor
 const ask = (title, text, yes, onYes, danger = true) => ((modal = { type: "ask", title, text, yes, onYes, danger, back: modal?.type === "bill" ? modal : null }), render());
-const askText = (title, value, onSave, placeholder) => ((modal = { type: "text", title, value, onSave, placeholder, back: modal?.type === "bill" ? modal : null }), render());
+const askText = (title, value, onSave, placeholder, allowEmpty = false, secret = false) => ((modal = { type: "text", title, value, onSave, placeholder, allowEmpty, secret, back: modal?.type === "bill" ? modal : null }), render());
 
 /** a photo from the phone or PC -> a small JPEG (longest side 640) so the database stays small */
 async function shrink(file) {
@@ -447,19 +477,21 @@ async function shrink(file) {
 
 // the sample menu uses real photos of Thai food from Wikimedia Commons (free licences; see /assets/sample-credits.html)
 const SAMPLE = [
-  ["อาหารจานเดียว", [["ผัดกะเพราหมูสับ ไข่ดาว", 60, "กะเพราแท้ หอมพริกกระเทียม", "kaphrao"], ["ข้าวผัดหมู", 60, "ข้าวผัดหอมกระทะ บีบมะนาวเพิ่มได้", "friedrice"], ["ข้าวมันไก่", 55, "น้ำจิ้มเต้าเจี้ยวสูตรร้าน", "chickenrice"], ["ผัดไทยกุ้งสด", 75, "เส้นจันท์ กุ้งสด ถั่วคั่ว", "padthai"], ["ข้าวไข่เจียว", 45, "ไข่เจียวฟู กรอบนอกนุ่มใน", "omelette"]]],
+  ["อาหารจานเดียว", [["ผัดกะเพรา ไข่ดาว", 60, "กะเพราแท้ หอมพริกกระเทียม", "kaphrao"], ["ข้าวผัดหมู", 60, "ข้าวผัดหอมกระทะ บีบมะนาวเพิ่มได้", "friedrice"], ["ข้าวมันไก่", 55, "น้ำจิ้มเต้าเจี้ยวสูตรร้าน", "chickenrice"], ["ผัดไทยกุ้งสด", 75, "เส้นจันท์ กุ้งสด ถั่วคั่ว", "padthai"], ["ข้าวไข่เจียว", 45, "ไข่เจียวฟู กรอบนอกนุ่มใน", "omelette"]]],
   ["กับข้าว", [["ต้มยำกุ้งหม้อไฟ", 150, "น้ำข้น สำหรับ 2-3 คน", "tomyum"], ["ส้มตำไทย", 50, "", "somtam"], ["ผัดผักบุ้งไฟแดง", 60, "", "veg"]]],
   ["เครื่องดื่ม · ของหวาน", [["ชาไทยเย็น", 35, "", "thaitea"], ["กาแฟเย็น", 35, "", "coffee"], ["น้ำเปล่า", 10, "", "water"], ["ข้าวเหนียวมะม่วง", 80, "มะม่วงสุก กะทิสด", "mango"]]],
 ];
 
 const SAMPLE_EXTRAS = {
-  kaphrao: [{ name: "พิเศษ", price: 10 }, { name: "เพิ่มไข่ดาว", price: 10 }, { name: "เปลี่ยนเป็นหมูกรอบ", price: 15 }],
-  friedrice: [{ name: "พิเศษ", price: 10 }, { name: "เพิ่มไข่ดาว", price: 10 }],
-  chickenrice: [{ name: "พิเศษ", price: 10 }, { name: "ไก่ทอดผสม", price: 10 }],
-  omelette: [{ name: "เพิ่มหมูสับ", price: 10 }],
-  thaitea: [{ name: "แก้วใหญ่", price: 10 }, { name: "หวานน้อย", price: 0 }],
-  coffee: [{ name: "แก้วใหญ่", price: 10 }, { name: "หวานน้อย", price: 0 }],
+  kaphrao: [{ name: "หมูสับ", en: "Minced pork", group: "เนื้อสัตว์" }, { name: "ไก่", en: "Chicken", group: "เนื้อสัตว์" }, { name: "หมูกรอบ", en: "Crispy pork", price: 15, group: "เนื้อสัตว์" }, { name: "พิเศษ", en: "Large", price: 10 }, { name: "เพิ่มไข่ดาว", en: "Extra fried egg", price: 10 }],
+  friedrice: [{ name: "พิเศษ", en: "Large", price: 10 }, { name: "เพิ่มไข่ดาว", en: "Fried egg", price: 10 }],
+  chickenrice: [{ name: "พิเศษ", en: "Large", price: 10 }, { name: "ไก่ทอดผสม", en: "Add fried chicken", price: 10 }],
+  omelette: [{ name: "เพิ่มหมูสับ", en: "Add minced pork", price: 10 }],
+  thaitea: [{ name: "แก้วใหญ่", en: "Large cup", price: 10 }, { name: "หวานน้อย", en: "Less sweet", price: 0 }],
+  coffee: [{ name: "แก้วใหญ่", en: "Large cup", price: 10 }, { name: "หวานน้อย", en: "Less sweet", price: 0 }],
 };
+const SAMPLE_EN = { kaphrao: "Basil stir-fry with fried egg", friedrice: "Pork fried rice", chickenrice: "Hainanese chicken rice", padthai: "Pad Thai with shrimp", omelette: "Thai omelette on rice", tomyum: "Tom yum goong hot pot", somtam: "Papaya salad", veg: "Stir-fried morning glory", thaitea: "Thai iced tea", coffee: "Iced coffee", water: "Water", mango: "Mango sticky rice" };
+const SAMPLE_CAT = { "อาหารจานเดียว": ["Rice & noodles", "kitchen"], "กับข้าว": ["To share", "kitchen"], "เครื่องดื่ม · ของหวาน": ["Drinks & dessert", "bar"] };
 
 async function samplePicture(key) {
   const blob = await (await fetch(`/assets/sample-${key}.jpg`)).blob();
@@ -520,12 +552,28 @@ onAct({
       refresh();
     }, false);
   },
+  split: () => ((modal = { type: "split", bill: modal.bill, back: modal }), render()),
+  "sp-all": (el) => ($(`#sp-${el.dataset.id}`).value = el.dataset.q),
+  "split-go": async () => {
+    const items = modal.bill.items.filter((i) => i.status !== "cancel").map((i) => ({ id: i.id, qty: +$(`#sp-${i.id}`).value || 0 })).filter((x) => x.qty > 0);
+    try {
+      const r = await api("POST", `/api/s/split-bill/${modal.bill.bill.id}`, { items });
+      modal = { type: "bill", tableId: r.tableId, bill: await api("GET", `/api/s/bill/${r.tableId}`) };
+      toast(`แยกเป็น "${r.name}" แล้ว รับเงินบิลนี้ได้เลย`);
+      refresh();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  },
   discount: () => {
     const id = modal.bill.bill.id;
     askText("ส่วนลดของบิลนี้ (บาท)", String((modal.bill.discount ?? 0) / 100), (v) => run(() => api("POST", `/api/s/bill-discount/${id}`, { discount: v }), "บันทึกส่วนลดแล้ว"), "ใส่ 0 เพื่อยกเลิกส่วนลด");
   },
   "s-opt": (el) => {
     const n = +el.dataset.n;
+    const all = (d.menu.items.find((i) => i.id === +$("#b-item").value) ?? {}).options ?? [];
+    // a "choose one" group: the new pick replaces the old one
+    if (all[n]?.group) return (modal.sOpts = [...(modal.sOpts ?? []).filter((x) => all[x]?.group !== all[n].group), n]), render();
     modal.sOpts = modal.sOpts?.includes(n) ? modal.sOpts.filter((x) => x !== n) : [...(modal.sOpts ?? []), n];
     render();
   },
@@ -565,12 +613,14 @@ onAct({
 
   // menu
   "cat-add": () => askText("ชื่อหมวดใหม่", "", (name) => run(() => api("POST", "/api/s/category", { name }), "เพิ่มหมวดแล้ว"), "เช่น อาหารจานเดียว"),
+  "cat-station": (el) => run(() => api("PUT", `/api/s/category/${el.dataset.id}`, { station: el.dataset.to }), el.dataset.to === "bar" ? "เมนูหมวดนี้จะขึ้นที่จอบาร์น้ำ" : "เมนูหมวดนี้จะขึ้นที่จอครัว"),
+  "cat-en": (el) => askText("ชื่อหมวดภาษาอังกฤษ", d.categories.find((c) => c.id === +el.dataset.id).name_en, (name_en) => run(() => api("PUT", `/api/s/category/${el.dataset.id}`, { name_en })), "เช่น Drinks (เว้นว่างได้)", true),
   "cat-edit": (el) => askText("เปลี่ยนชื่อหมวด", d.categories.find((c) => c.id === +el.dataset.id).name, (name) => run(() => api("PUT", `/api/s/category/${el.dataset.id}`, { name }))),
   "cat-del": (el) => ask("ลบหมวดนี้?", "ลบได้เฉพาะหมวดที่ไม่มีเมนูเหลืออยู่", "ลบหมวด", () => run(() => api("DELETE", `/api/s/category/${el.dataset.id}`), "ลบหมวดแล้ว")),
   "item-add": (el) => ((modal = { type: "item", item: { category_id: +el.dataset.cat }, opts: [] }), render()),
   "item-edit": (el) => {
     const item = d.items.find((i) => i.id === +el.dataset.id);
-    modal = { type: "item", item, opts: item.options.map((o) => ({ k: ++optKey, name: o.name, price: o.price / 100 })) };
+    modal = { type: "item", item, opts: item.options.map((o) => ({ k: ++optKey, name: o.name, en: o.en, group: o.group, price: o.price / 100 })) };
     render();
   },
   "opt-add": () => (modal.opts.push({ k: ++optKey, name: "", price: "" }), render(), $(`#o-name-${optKey}`).focus()),
@@ -582,7 +632,8 @@ onAct({
     run(async () => {
       for (const [cat, items] of SAMPLE) {
         const { id } = await api("POST", "/api/s/category", { name: cat });
-        for (const [name, price, detail, key] of items) await api("POST", "/api/s/item", { category_id: id, name, price, detail, image: await samplePicture(key), options: SAMPLE_EXTRAS[key] ?? [] });
+        await api("PUT", `/api/s/category/${id}`, { name_en: SAMPLE_CAT[cat][0], station: SAMPLE_CAT[cat][1] });
+        for (const [name, price, detail, key] of items) await api("POST", "/api/s/item", { category_id: id, name, name_en: SAMPLE_EN[key], price, detail, image: await samplePicture(key), options: SAMPLE_EXTRAS[key] ?? [] });
       }
     }, "ใส่เมนูตัวอย่างแล้ว แก้ไขหรือลบได้ตามต้องการ"),
 
@@ -592,16 +643,27 @@ onAct({
   // settings
   "st-save": () =>
     run(async () => {
-      await api("PUT", "/api/s/settings", { shopName: $("#st-shop").value, promptpay: $("#st-pp").value, wifiName: $("#st-wn").value, wifiPassword: $("#st-wp").value, publicUrl: $("#st-url").value, serviceRate: $("#st-svc").value, vatRate: $("#st-vat").value, requireOpen: $("#st-open").checked });
+      await api("PUT", "/api/s/settings", { shopName: $("#st-shop").value, promptpay: $("#st-pp").value, wifiName: $("#st-wn").value, wifiPassword: $("#st-wp").value, publicUrl: $("#st-url").value, shopAddress: $("#st-addr").value, taxId: $("#st-tax").value, serviceRate: $("#st-svc").value, vatRate: $("#st-vat").value, requireOpen: $("#st-open").checked });
       state.shop = $("#st-shop").value.trim();
     }, "บันทึกแล้ว"),
-  "sp-save": () =>
+  "staff-add": () =>
     run(async () => {
-      if (!$("#sp-new").value) throw new Error("กรุณาพิมพ์รหัสพนักงาน");
-      await api("POST", "/api/s/staff-password", { password: $("#sp-new").value });
-      $("#sp-new").value = "";
-    }, "ตั้งรหัสพนักงานแล้ว"),
-  "sp-off": () => ask("ยกเลิกรหัสพนักงาน?", "พนักงานที่เข้าอยู่จะถูกออกจากระบบทันที", "ยกเลิกรหัส", () => run(() => api("POST", "/api/s/staff-password", { password: "" }), "ยกเลิกรหัสพนักงานแล้ว")),
+      await api("POST", "/api/s/staff", { name: $("#sf-name").value, password: $("#sf-pw").value });
+      $("#sf-name").value = $("#sf-pw").value = "";
+    }, "เพิ่มพนักงานแล้ว"),
+  "staff-pw": (el) => askText(`รหัสใหม่ของ ${el.dataset.name}`, "", (password) => run(() => api("PUT", `/api/s/staff/${el.dataset.id}`, { password }), "เปลี่ยนรหัสแล้ว เครื่องที่เข้าด้วยรหัสเก่าถูกออกจากระบบ"), "อย่างน้อย 4 ตัว", false, true),
+  "staff-del": (el) => ask(`ลบพนักงาน "${el.dataset.name}"?`, "รหัสของคนนี้จะใช้ไม่ได้ทันที และเครื่องที่เข้าอยู่จะถูกออกจากระบบ", "ลบพนักงาน", () => run(() => api("DELETE", `/api/s/staff/${el.dataset.id}`), "ลบพนักงานแล้ว")),
+  "logout-all": () => ask("ออกจากระบบทุกเครื่อง?", "เครื่องอื่นทั้งหมด (รวมจอครัวและมือถือพนักงาน) ต้องใส่รหัสใหม่ เครื่องนี้ยังเข้าอยู่", "ออกจากระบบทุกเครื่อง", () => run(() => api("POST", "/api/s/logout-all", {}), "ออกจากระบบเครื่องอื่นทั้งหมดแล้ว")),
+  csv: () => {
+    // Excel opens this as a sheet; the first bytes tell it the text is UTF-8 (Thai)
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const b = (v) => ((v ?? 0) / 100).toFixed(2);
+    const rows = [["วันที่", "เวลา", "บิล", "โต๊ะ", "วิธีจ่าย", "ส่วนลด", "ค่าบริการ", "VAT", "ยอดรวม"], ...d.bills.map((x) => [new Date(x.closed_at).toLocaleDateString("sv-SE"), new Date(x.closed_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }), x.id, x.table_name, x.pay_method === "cash" ? "เงินสด" : "เงินโอน", b(x.discount), b(x.service), b(x.vat), b(x.total)]),
+      [], ["เมนู", "จำนวน", "ยอดเงิน"], ...d.top.map((t) => [t.name, t.qty, b(t.amount)])];
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })), download: `qr-order-${range}-${new Date().toLocaleDateString("sv-SE")}.csv` });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
   "pw-save": () =>
     run(async () => {
       await api("POST", "/api/s/password", { old: $("#pw-old").value, new: $("#pw-new").value });
@@ -629,15 +691,15 @@ document.addEventListener("submit", (e) => {
     return api("POST", "/api/login", { password: $("#l-pass").value }).then(boot, (err) => toast(err.message, true));
   if (form === "text") {
     const v = $("#m-text").value.trim();
-    if (!v) return toast("กรุณาพิมพ์ชื่อ", true);
+    if (!v && !modal.allowEmpty) return toast("กรุณาพิมพ์ก่อนกดบันทึก", true);
     const fn = modal.onSave;
     modal = modal.back ?? null;
     return fn(v);
   }
   if (form === "item") {
     const i = modal.item;
-    const options = modal.opts.map((o) => ({ name: $(`#o-name-${o.k}`).value, price: +$(`#o-price-${o.k}`).value || 0 }));
-    const body = { category_id: +$("#i-cat").value, name: $("#i-name").value, price: $("#i-price").value === "" ? NaN : +$("#i-price").value, detail: $("#i-detail").value, available: i.id ? !!i.available : true, options };
+    const options = modal.opts.map((o) => ({ name: $(`#o-name-${o.k}`).value, en: $(`#o-en-${o.k}`).value, group: $(`#o-group-${o.k}`).value, price: +$(`#o-price-${o.k}`).value || 0 }));
+    const body = { category_id: +$("#i-cat").value, name: $("#i-name").value, name_en: $("#i-en").value, price: $("#i-price").value === "" ? NaN : +$("#i-price").value, detail: $("#i-detail").value, available: i.id ? !!i.available : true, options };
     if (modal.image !== undefined) body.image = modal.image;
     return api(i.id ? "PUT" : "POST", i.id ? `/api/s/item/${i.id}` : "/api/s/item", body).then(
       () => ((modal = null), toast("บันทึกเมนูแล้ว"), refresh()),

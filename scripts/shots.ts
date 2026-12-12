@@ -46,10 +46,10 @@ try {
   await shot(pc, "04-item-add");
   await act(pc, '[data-act="modal-close"]');
   await act(pc, '[data-act="item-edit"][data-id="1"]');
-  await until(pc, () => document.querySelectorAll('[data-act="opt-del"]').length === 3);
+  await until(pc, () => document.querySelectorAll('[data-act="opt-del"]').length === 5);
   await shot(pc, "22-item-options");
   await act(pc, '[data-act="modal-close"]');
-  await api(pc, "PUT", "/api/s/settings", { shopName: "ครัวบ้านสวน", promptpay: "0812345678", wifiName: "KruaBaanSuan", wifiPassword: "aroi1234", publicUrl: "" });
+  await api(pc, "PUT", "/api/s/settings", { shopName: "ครัวบ้านสวน", shopAddress: "99 หมู่ 4 ต.บ้านสวน อ.เมือง จ.ชลบุรี 20000", taxId: "0205567001234", promptpay: "0812345678", wifiName: "KruaBaanSuan", wifiPassword: "aroi1234", publicUrl: "" });
   await api(pc, "PUT", "/api/s/item/10", { available: false });
 
   // QR
@@ -69,8 +69,15 @@ try {
   await act(phone, '[data-act="open"][data-id="1"]');
   await setVal(phone, "#note", "ไม่เผ็ด ไข่ดาวสุก");
   await act(phone, '[data-act="item-qty"][data-d="1"]');
-  await act(phone, '[data-act="opt"][data-n="0"]');
+  // the dish cannot go into the basket before one of the "choose 1" group is picked
+  await act(phone, '[data-act="add"]');
+  if (!(await phone.evaluate(() => !!document.querySelector('[data-act="add"]') && document.querySelector("#toast")!.textContent!.includes("กรุณาเลือก")))) throw new Error("a dish went into the basket without its required choice");
   await act(phone, '[data-act="opt"][data-n="1"]');
+  await act(phone, '[data-act="opt"][data-n="0"]'); // replaces the first pick
+  if ((await phone.evaluate(() => document.querySelectorAll('[data-act="opt"] .bg-brand-600').length)) !== 1) throw new Error("two choices of one group are picked");
+  await act(phone, '[data-act="opt"][data-n="3"]');
+  await act(phone, '[data-act="opt"][data-n="4"]');
+  await phone.evaluate(() => (document.querySelector("#toast")!.innerHTML = ""));
   if (!(await phone.evaluate(() => document.querySelector('[data-act="add"]')!.textContent!.includes("160")))) throw new Error("extras are not added to the price");
   await shot(phone, "08-phone-item");
   await act(phone, '[data-act="add"]');
@@ -132,6 +139,15 @@ try {
   await act(pc, `[data-act="move-to"][data-id="${qr.tables[6].id}"]`);
   await act(pc, '[data-act="ask-yes"]');
   await until(pc, () => document.querySelector("h3")?.textContent === "โต๊ะ 7");
+  // split: one of the two iced teas goes to a bill of its own
+  await act(pc, '[data-act="split"]');
+  await until(pc, `!!document.querySelector(${JSON.stringify('[data-act="split-go"]')})`);
+  await pc.evaluate(() => ((document.querySelectorAll('input[id^="sp-"]')[1] as HTMLInputElement).value = "1"));
+  await shot(pc, "32-split");
+  await act(pc, '[data-act="split-go"]');
+  await until(pc, () => document.querySelector("h3")?.textContent === "โต๊ะ 7 (แยก 1)" && document.body.innerText.includes("ชาไทยเย็น"));
+  await sleep(2700);
+  await shot(pc, "33-split-bill");
   await act(pc, '[data-act="modal-close"]');
   await act(pc, '[data-act="takeaway"]');
   await until(pc, () => document.querySelector("h3")?.textContent === "กลับบ้าน 1");
@@ -164,22 +180,46 @@ try {
   await phone.goto(`${base}/t/${token(0)}`);
   await until(phone, () => document.body.innerText.includes("ยังไม่เปิดรับออเดอร์"));
   await shot(phone, "29-phone-closed");
+  // English for visitors (table 2 was opened above)
+  await phone.goto(`${base}/t/${token(1)}`);
+  await until(phone, `!!document.querySelector(${JSON.stringify('[data-act="lang"]')})`);
+  await act(phone, '[data-act="lang"]');
+  await until(phone, () => document.body.innerText.includes("Call staff") && document.body.innerText.includes("Rice & noodles"));
+  await shot(phone, "34-phone-en");
+  await act(phone, '[data-act="open"][data-id="1"]');
+  await until(phone, () => document.body.innerText.includes("Crispy pork") && document.body.innerText.includes("(choose 1)"));
+  await shot(phone, "35-phone-en-item");
+  await act(phone, '[data-act="close"]');
+  await act(phone, '[data-act="lang"]');
 
   // report + settings
   const bill = await api(pc, "GET", `/api/s/bill/${qr.tables[6].id}`);
   await api(pc, "POST", `/api/s/close-bill/${bill.bill.id}`, { method: "cash" });
   await pc.goto(base + "/admin#report");
-  await until(pc, () => document.body.innerText.includes("เมนูขายดี"));
+  await until(pc, () => document.body.innerText.includes("เมนูขายดี") && document.body.innerText.includes("บันทึกการทำงาน") && document.body.innerText.includes("แยกบิล"));
+  await pc.setViewport({ width: 1280, height: 1250 });
   await shot(pc, "19-report");
+  const href = await pc.evaluate(() => (document.querySelector('a[href^="/print/day"]') as HTMLAnchorElement).href);
+  await pc.goto(href);
+  await until(pc, () => document.body.innerText.includes("สรุปยอดขาย") && document.body.innerText.includes("ยังไม่ได้ปิดบิล"));
+  await pc.setViewport({ width: 420, height: 760 });
+  await shot(pc, "36-day-summary");
+  await pc.setViewport({ width: 1280, height: 800 });
   await pc.goto(base + "/admin#settings");
   await pc.reload();
   await until(pc, `!!document.querySelector(${JSON.stringify("#st-shop")})`);
-  await pc.setViewport({ width: 1280, height: 1290 });
+  await pc.setViewport({ width: 1280, height: 1620 });
   // the demo's data folder is in this PC's temp folder: show a neutral path in the manual instead
   await pc.evaluate(`(() => { for (const el of document.querySelectorAll("span.break-all")) if (/qro-demo/.test(el.textContent)) el.textContent = "C:\\\\QR-Order\\\\data\\\\qr-order.sqlite"; })()`);
   await shot(pc, "20-settings");
   await pc.setViewport({ width: 1280, height: 800 });
-  await api(pc, "POST", "/api/s/staff-password", { password: STAFF_PASSWORD });
+  await api(pc, "POST", "/api/s/staff", { name: "สมศรี", password: STAFF_PASSWORD });
+  await pc.reload();
+  await until(pc, () => document.body.innerText.includes("สมศรี"));
+  await pc.evaluate(`(() => { for (const el of document.querySelectorAll("span.break-all")) if (/qro-demo/.test(el.textContent)) el.textContent = "C:\\\\QR-Order\\\\data\\\\qr-order.sqlite"; })()`);
+  await pc.setViewport({ width: 1280, height: 1620 });
+  await shot(pc, "20-settings");
+  await pc.setViewport({ width: 1280, height: 800 });
   await act(pc, '[data-act="logout"]');
   await until(pc, `!!document.querySelector(${JSON.stringify("#l-pass")})`);
   await pc.setViewport({ width: 1280, height: 600 });
@@ -188,7 +228,7 @@ try {
   // an employee logs in: tables and "sold out" switches only
   await setVal(pc, "#l-pass", STAFF_PASSWORD);
   await pc.evaluate(() => (document.querySelector('[data-form="login"] button') as HTMLElement).click());
-  await until(pc, () => document.body.innerText.includes("พนักงาน") && !!document.querySelector('[data-act="bill"]'));
+  await until(pc, () => document.body.innerText.includes("พนักงาน · สมศรี") && !!document.querySelector('[data-act="bill"]'));
   const seen = await pc.evaluate(() => [...document.querySelectorAll('[data-act="tab"]')].map((b) => (b as HTMLElement).dataset.t).join(","));
   if (seen !== "tables,menu") throw new Error("staff sees tabs: " + seen);
   if ((await api(pc, "GET", "/api/s/report?from=a&to=b")).error !== "ส่วนนี้สำหรับเจ้าของร้านเท่านั้น") throw new Error("staff can read the report");
@@ -201,6 +241,14 @@ try {
   await until(pc, `!!document.querySelector(${JSON.stringify('[data-act="ticket"]')})`);
   await pc.setViewport({ width: 1280, height: 800 });
   await shot(pc, "31-kitchen-ticket");
+  // the drinks bar's screen shows the drinks only
+  const all = await pc.evaluate(() => document.querySelectorAll('[data-act="next"]').length);
+  await act(pc, '[data-act="station"][data-s="bar"]');
+  await until(pc, () => document.querySelector("h1")?.textContent === "จอบาร์น้ำ");
+  const bar = await pc.evaluate(() => [...document.querySelectorAll("article .text-lg")].map((e) => e.textContent).join("|"));
+  if (!bar || /ข้าว|กะเพรา/.test(bar) || bar.split("|").length >= all) throw new Error("bar screen shows: " + bar + " of " + all);
+  await shot(pc, "37-kitchen-bar");
+  await act(pc, '[data-act="station"][data-s="all"]');
 } catch (e) {
   console.log("FAILED:", e);
 } finally {

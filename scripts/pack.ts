@@ -11,7 +11,7 @@ rmSync("release", { recursive: true, force: true });
 mkdirSync(join(out, "runtime"), { recursive: true });
 
 await $`bun scripts/css.ts`.quiet();
-for (const f of ["src", "package.json", "bun.lock", "QR-Order.bat", "QR-Order-autostart-on.bat", "QR-Order-autostart-off.bat", "README.md", "Dockerfile", "render.yaml", ".dockerignore", "docs"]) if (existsSync(f)) cpSync(f, join(out, f), { recursive: true });
+for (const f of ["src", "package.json", "bun.lock", "QR-Order.bat", "QR-Order-autostart-on.bat", "QR-Order-autostart-off.bat", "README.md", "LICENSE", "Dockerfile", "render.yaml", ".dockerignore", "docs"]) if (existsSync(f)) cpSync(f, join(out, f), { recursive: true });
 rmSync(join(out, "src", "web", "styles.css"), { force: true });
 await $`bun install --production --frozen-lockfile`.cwd(out).quiet();
 cpSync(process.execPath, join(out, "runtime", "bun.exe"));

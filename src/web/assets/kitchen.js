@@ -6,6 +6,11 @@ let seen = null; // ids already shown (to know what is new)
 let sound = false;
 let autoPrint = localStorage.getItem("qro-autoprint") === "1"; // print a slip for every new order (this device only)
 let audio;
+// which dishes this screen shows: all, the kitchen's, or the drinks bar's (kept per device; /kitchen?station=bar sets it)
+const STATIONS = [["all", "ทั้งหมด"], ["kitchen", "ครัว"], ["bar", "บาร์น้ำ"]];
+let station = new URLSearchParams(location.search).get("station") ?? localStorage.getItem("qro-station") ?? "all";
+if (!STATIONS.some(([k]) => k === station)) station = "all";
+const mine = (i) => station === "all" || i.station === station;
 
 const NEXT = { new: ["cooking", "เริ่มทำ", "bg-amber-400 text-ink"], cooking: ["done", "ทำเสร็จ", "bg-sky-600 text-white"], done: ["served", "เสิร์ฟแล้ว", "bg-brand-600 text-white"] };
 const LABEL = { new: "รอคิว", cooking: "กำลังทำ", done: "รอเสิร์ฟ" };
@@ -33,16 +38,16 @@ async function load() {
     if (e.status === 401) return (location.href = "/admin?next=kitchen");
     return toast(e.message, true);
   }
-  const ids = new Set([...data.items.map((i) => "i" + i.id), ...data.calls.map((c) => "c" + c.id)]);
+  const ids = new Set([...data.items.filter(mine).map((i) => "i" + i.id), ...data.calls.map((c) => "c" + c.id)]);
   if (seen && [...ids].some((id) => !seen.has(id))) beep();
-  if (seen && autoPrint) for (const o of new Set(data.items.filter((i) => !seen.has("i" + i.id)).map((i) => i.order_id))) printTicket(o);
+  if (seen && autoPrint) for (const o of new Set(data.items.filter((i) => mine(i) && !seen.has("i" + i.id)).map((i) => i.order_id))) printTicket(o);
   seen = ids;
   render();
 }
 
 /** prints the kitchen slip of one order through a hidden frame (the browser shows its print window) */
 function printTicket(orderId) {
-  const f = Object.assign(document.createElement("iframe"), { src: `/print/ticket/${orderId}?auto=1` });
+  const f = Object.assign(document.createElement("iframe"), { src: `/print/ticket/${orderId}?auto=1&station=${station}` });
   f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.append(f);
   setTimeout(() => f.remove(), 60000);
@@ -50,15 +55,17 @@ function printTicket(orderId) {
 
 function render() {
   const orders = new Map();
-  for (const i of data.items) {
+  const shown = data.items.filter(mine);
+  for (const i of shown) {
     if (!orders.has(i.order_id)) orders.set(i.order_id, { id: i.order_id, table: i.table_name, at: i.created_at, source: i.source, items: [] });
     orders.get(i.order_id).items.push(i);
   }
   const mins = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
   $("#app").innerHTML = `
     <header class="flex flex-wrap items-center gap-3 border-b border-stone-700 px-5 py-3 text-white">
-      <h1 class="text-xl font-semibold">จอครัว</h1>
-      <span class="rounded-full bg-stone-700 px-3 py-1 text-sm">${orders.size} ออเดอร์ · ${data.items.length} รายการ</span>
+      <h1 class="text-xl font-semibold">${station === "bar" ? "จอบาร์น้ำ" : "จอครัว"}</h1>
+      <div class="flex rounded-lg bg-stone-700 p-1">${STATIONS.map(([k, t]) => `<button data-act="station" data-s="${k}" class="rounded-md px-3 py-1 text-sm font-semibold ${station === k ? "bg-white text-ink" : "text-stone-300"}">${t}</button>`).join("")}</div>
+      <span class="rounded-full bg-stone-700 px-3 py-1 text-sm">${orders.size} ออเดอร์ · ${shown.length} รายการ</span>
       <div class="flex-1"></div>
       <button data-act="sound" class="btn btn-sm ${sound ? "bg-brand-600 text-white" : "bg-amber-400 text-stone-900"}">${sound ? `${icon("bell")} เสียงเตือนเปิดอยู่` : `${icon("bell-off")} แตะเพื่อเปิดเสียงเตือน`}</button>
       <button data-act="auto-print" class="btn btn-sm ${autoPrint ? "bg-brand-600 text-white" : "bg-stone-700 text-white"}">${icon("printer")} พิมพ์ใบออเดอร์เอง: ${autoPrint ? "เปิด" : "ปิด"}</button>
@@ -116,6 +123,7 @@ const post = async (path, body) => {
 
 onAct({
   ticket: (el) => printTicket(el.dataset.id),
+  station: (el) => ((station = el.dataset.s), localStorage.setItem("qro-station", station), (seen = null), load()),
   "auto-print": () => ((autoPrint = !autoPrint), localStorage.setItem("qro-autoprint", autoPrint ? "1" : "0"), render()),
   sound: () => ((sound = !sound), sound && beep(), render()),
   next: (el) => post(`/api/s/order-item/${el.dataset.id}/status`, { status: el.dataset.to }),
