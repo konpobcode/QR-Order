@@ -26,7 +26,7 @@
 <ol class="steps">
 <li>ดับเบิลคลิก <code>QR-Order.bat</code></li>
 <li>ถ้า Windows ขึ้นหน้าต่างสีฟ้า <b>"Windows protected your PC"</b> ให้กด <b>More info</b> แล้วกด <b>Run anyway</b> (ขึ้นเพราะเป็นไฟล์ที่ดาวน์โหลดมา ขึ้นครั้งแรกครั้งเดียว)</li>
-<li>ถ้า Windows ถามเรื่อง <b>Firewall</b> ("Windows Security Alert … bun") ให้ติ๊ก <b>Private networks</b> แล้วกด <b>Allow access (อนุญาต)</b>
+<li>ถ้า Windows ถามเรื่อง <b>Firewall</b> ("Windows Security Alert … bun") ให้ติ๊ก <b>ทั้ง Private networks และ Public networks</b> (Windows มักตั้ง Wi-Fi ที่เพิ่งต่อใหม่เป็นแบบ Public ถ้าติ๊กแค่ Private มือถือลูกค้าจะเปิดหน้าเมนูไม่ได้) แล้วกด <b>Allow access (อนุญาต)</b>
 <div class="box warn"><b>ข้อนี้สำคัญมาก</b>ถ้ากด Cancel มือถือลูกค้าจะเข้าไม่ได้ วิธีแก้อยู่ในหัวข้อ "แก้ปัญหา" ด้านล่าง</div></li>
 <li>จะมีหน้าต่างสีดำขึ้นมาและเบราว์เซอร์เปิดหน้า "หลังร้าน" ให้เอง <b>ห้ามปิดหน้าต่างสีดำ</b> ระหว่างเปิดร้าน (ย่อเก็บได้) ปิดหน้าต่างนี้ = ปิดโปรแกรม</li>
 </ol>
@@ -111,7 +111,7 @@
 <tr><th>อาการ</th><th>สาเหตุที่พบบ่อย และวิธีแก้</th></tr>
 <tr><td>มือถือสแกนแล้วเปิดไม่ขึ้น หมุนค้าง</td><td>
 1) มือถือยังไม่ได้ต่อ Wi-Fi ร้าน หรือใช้เน็ตมือถืออยู่ ให้ต่อ Wi-Fi ร้านก่อน<br />
-2) Firewall ของ Windows บล็อกอยู่: เปิด <b>Windows Security → Firewall &amp; network protection → Allow an app through firewall → Change settings</b> หา <b>bun</b> แล้วติ๊กช่อง <b>Private</b> (ถ้าไม่มีในรายการ กด Allow another app แล้วเลือกไฟล์ <code>runtime\bun.exe</code> ในโฟลเดอร์โปรแกรม)<br />
+2) Firewall ของ Windows บล็อกอยู่: เปิด <b>Windows Security → Firewall &amp; network protection → Allow an app through firewall → Change settings</b> หา <b>bun</b> แล้วติ๊กทั้งช่อง <b>Private</b> และ <b>Public</b> (ถ้าไม่มีในรายการ กด Allow another app แล้วเลือกไฟล์ <code>runtime\bun.exe</code> ในโฟลเดอร์โปรแกรม)<br />
 3) Wi-Fi ที่ลูกค้าต่อเป็น "Guest" หรือเปิด "AP Isolation / Client Isolation" ซึ่งกันไม่ให้เครื่องในวงเดียวกันคุยกัน ให้ลูกค้าต่อ Wi-Fi หลัก หรือปิดตัวเลือกนี้ที่เราเตอร์<br />
 4) เลขที่อยู่ของคอมเปลี่ยน (ดูขั้นที่ 6)<br />
 5) Windows มองเครือข่ายเป็น Public: Settings → Network &amp; internet → กดชื่อเครือข่าย → เลือก <b>Private network</b></td></tr>

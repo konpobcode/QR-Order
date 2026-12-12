@@ -7,7 +7,7 @@ try {
   if (station === "kitchen" || station === "bar") d.items = d.items.filter((i) => i.station === station);
   const when = new Date(d.order.created_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
   $("#app").innerHTML = `
-    <div class="mx-auto w-[72mm] p-2 text-[13pt] leading-snug">
+    <div class="mx-auto w-[72mm] max-w-full p-2 text-[13pt] leading-snug">
       <div class="flex items-end justify-between border-b-2 border-black pb-1"><span class="text-[22pt] leading-tight font-bold">${esc(d.order.table_name)}</span><span>${when}</span></div>
       <div class="text-[10pt]">ออเดอร์ #${d.order.id}${d.order.source === "staff" ? " · พนักงานสั่ง" : ""}${station === "bar" ? " · บาร์น้ำ" : station === "kitchen" ? " · ครัว" : ""}</div>
       <div class="mt-1">

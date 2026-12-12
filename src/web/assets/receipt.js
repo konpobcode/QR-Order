@@ -5,7 +5,7 @@ try {
   const d = await api("GET", `/api/s/receipt/${location.pathname.split("/").pop()}`);
   const when = new Date(d.bill.closed_at ?? d.bill.opened_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
   $("#app").innerHTML = `
-    <div class="mx-auto w-[72mm] p-2 text-[11pt] leading-snug">
+    <div class="mx-auto w-[72mm] max-w-full p-2 text-[11pt] leading-snug">
       <div class="text-center"><div class="text-[15pt] font-bold">${esc(d.shop)}</div>${d.address ? `<div class="text-[9pt]">${esc(d.address)}</div>` : ""}${d.taxId ? `<div class="text-[9pt]">เลขประจำตัวผู้เสียภาษี ${esc(d.taxId)}</div>` : ""}<div>${d.bill.closed_at ? "ใบเสร็จรับเงิน" : "ใบแจ้งยอด"}</div></div>
       <div class="mt-2 flex justify-between border-t border-dashed border-stone-500 pt-2"><span>${esc(d.bill.table_name)}</span><span>บิล #${d.bill.id}</span></div>
       <div>${when}</div>

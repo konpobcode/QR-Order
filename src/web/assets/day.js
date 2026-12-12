@@ -9,7 +9,7 @@ try {
   const span = day(q.get("from")) === day(last) ? day(last) : `${day(q.get("from"))} – ${day(last)}`;
   const row = (label, value, cls = "") => `<div class="flex justify-between ${cls}"><span>${label}</span><span>${value}</span></div>`;
   $("#app").innerHTML = `
-    <div class="mx-auto w-[72mm] p-2 text-[11pt] leading-snug">
+    <div class="mx-auto w-[72mm] max-w-full p-2 text-[11pt] leading-snug">
       <div class="text-center"><div class="text-[15pt] font-bold">${esc(d.shop)}</div><div>สรุปยอดขาย</div><div>${span}</div></div>
       <div class="mt-2 border-t border-dashed border-stone-500 pt-2">
         ${row("จำนวนบิล", d.bills.length)}${row("เงินสด", baht(d.cash))}${row("เงินโอน", baht(d.transfer))}
