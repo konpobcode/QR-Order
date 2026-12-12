@@ -15,7 +15,34 @@ page.on("pageerror", (e) => console.log("page exception:", e.message));
 
 // the stage is served from the program's own address, so it may reach inside the frames
 await page.setRequestInterception(true);
-page.on("request", (r) => (r.url().endsWith("/__stage") ? r.respond({ contentType: "text/html; charset=utf-8", body: readFileSync("scripts/review/stage.html") }) : r.continue()));
+// the download scenes show the real GitHub pages as pictures taken now (GitHub does not allow itself inside a frame)
+const REPO = "github.com/konpobcode/QR-Order";
+const gh = await demo.browser.newPage();
+await gh.setViewport({ width: 1230, height: 634, deviceScaleFactor: 1.3 });
+const ghShot = async (url: string, sel: string, block: "nearest" | "center") => {
+  await gh.goto(url, { waitUntil: "networkidle2", timeout: 60000 });
+  await gh.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); // the list of files of a release loads only when it comes into view
+  await gh.waitForSelector(sel, { timeout: 30000 });
+  const rect = () => gh.evaluate((s, b) => { const el = document.querySelector(s)!; el.scrollIntoView({ block: b as ScrollLogicalPosition, behavior: "instant" }); const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, sel, block);
+  await rect();
+  await sleep(1200);
+  const r = await rect();
+  return { img: Buffer.from(await gh.screenshot({ type: "png" })), r };
+};
+const shots = quick ? [] : await (async () => [
+  await ghShot(`https://${REPO}`, 'a[href$="/releases/tag/v0.3.0"]', "center"),
+  await ghShot(`https://${REPO}/releases/tag/v0.3.0`, 'a[href$="/releases/download/v0.3.0/QR-Order-0.3.0.zip"]', "center"),
+])().catch(async (e) => { console.log("FAILED (GitHub pages):", e.message); await demo.stop(); process.exit(1); });
+await gh.close();
+const ghPage = (n: number) => { const { r } = shots[n]; return `<!doctype html><body style="margin:0;overflow:hidden"><img src="/__gh${n}.png" style="display:block;width:1230px"><a id="hit" style="position:absolute;left:${r.x - 8}px;top:${r.y - 6}px;width:${r.w + 16}px;height:${r.h + 12}px;border:3px solid #f59e0b;border-radius:8px;box-shadow:0 0 0 4px rgba(245,158,11,.25)"></a></body>`; };
+page.on("request", (r) => {
+  const u = r.url();
+  if (u.endsWith("/__stage")) return r.respond({ contentType: "text/html; charset=utf-8", body: readFileSync("scripts/review/stage.html") });
+  if (u.endsWith("/__install")) return r.respond({ contentType: "text/html; charset=utf-8", body: readFileSync("scripts/review/install.html") });
+  const m = u.match(/\/__gh(\d)(\.png)?$/);
+  if (m) return m[2] ? r.respond({ contentType: "image/png", body: shots[+m[1]].img }) : r.respond({ contentType: "text/html; charset=utf-8", body: ghPage(+m[1]) });
+  return r.continue();
+});
 await page.goto(demo.base + "/__stage");
 await page.bringToFront();
 
@@ -61,11 +88,35 @@ try {
     <div class="pills"><span class="pill">ลูกค้าสแกนแล้วสั่งเอง</span><span class="pill">ออเดอร์เข้าครัวทันที</span><span class="pill">เช็กบิล + QR พร้อมเพย์</span><span class="pill">รายงานยอดขาย</span></div>`);
   await sleep(4500);
 
+  // ---------------------------------------------------------------- download from GitHub, unzip, start
+  if (!quick) {
+    await go("pc", "/__gh0", REPO);
+    await layout("pc", "เว็บ GitHub");
+    await cap("ดาวน์โหลด", `เปิดเว็บ ${REPO} โปรแกรมแจกฟรี ดาวน์โหลดได้เลย ไม่ต้องสมัครสมาชิก`, 5500);
+    await cap("ดาวน์โหลด", "เลื่อนลงเล็กน้อย ทางขวามือมีหัวข้อ Releases กดที่ QR Order 0.3.0");
+    await click("pc", "#hit", 1200);
+    await go("pc", "/__gh1", REPO + "/releases");
+    await cap("ดาวน์โหลด", "ในหัวข้อ Assets กดไฟล์ QR-Order-0.3.0.zip เพื่อดาวน์โหลด (ประมาณ 67 MB)", 2500);
+    await click("pc", "#hit", 2500);
+    await go("pc", "/__install", "This PC > Downloads");
+    await layout("pc", "ภาพจำลอง Windows");
+    await cap("แตกไฟล์", "ไฟล์ที่ดาวน์โหลดอยู่ในโฟลเดอร์ Downloads คลิกขวาที่ไฟล์ แล้วเลือก Extract All", 2500);
+    await click("pc", "#zip", 1500);
+    await click("pc", "#extract", 1200);
+    await S(`document.querySelector("#pcAddr").textContent = "This PC > Downloads > QR-Order-0.3.0"`);
+    await cap("แตกไฟล์", "ได้โฟลเดอร์ QR-Order-0.3.0 จะย้ายไปไว้ที่ไหนในเครื่องก็ได้ ข้อมูลของร้านจะเก็บอยู่ในโฟลเดอร์นี้", 5500);
+    await cap("เปิดโปรแกรม", "ดับเบิลคลิกไฟล์ QR-Order.bat ไม่ต้องติดตั้งอะไรเพิ่ม", 2000);
+    await click("pc", "#bat", 2500);
+    await S(`document.querySelector("#pcAddr").textContent = "QR-Order.bat"`);
+    await cap("เปิดโปรแกรม", "หน้าต่างสีดำนี้คือตัวโปรแกรม เปิดทิ้งไว้ตลอดเวลาที่ร้านเปิด ปิดหน้าต่าง = ปิดโปรแกรม", 6000);
+    await cap("เปิดโปรแกรม", "ถ้า Windows ขึ้นหน้าต่างสีฟ้า กด More info แล้ว Run anyway · ถ้า Firewall ถาม ติ๊กทั้ง Private และ Public แล้วกด Allow", 8000);
+  }
+
   // ---------------------------------------------------------------- 1 setup
   await go("pc", "/admin");
   await layout("pc", "คอมของร้าน");
-  await cap("1 · ติดตั้ง", "แตกไฟล์ zip แล้วดับเบิลคลิก QR-Order.bat ไม่ต้องติดตั้งอะไรเพิ่ม หน้านี้จะเปิดขึ้นมาเอง", 5000);
-  await cap("1 · ติดตั้ง", "ตั้งค่าครั้งแรก: ชื่อร้าน จำนวนโต๊ะ และรหัสผ่านเจ้าของร้าน");
+  await cap("1 · ตั้งค่าครั้งแรก", "เบราว์เซอร์จะเปิดหน้านี้ขึ้นมาเอง (ถ้าไม่ขึ้น พิมพ์ localhost:3000/admin)", 5000);
+  await cap("1 · ตั้งค่าครั้งแรก", "ใส่ชื่อร้าน จำนวนโต๊ะ และรหัสผ่านเจ้าของร้าน");
   await type("pc", "#s-shop", "ครัวบ้านสวน");
   await type("pc", "#s-tables", "8");
   await type("pc", "#s-pass", PASSWORD);
@@ -267,9 +318,9 @@ try {
     <div class="col"><b>แบบ Wi-Fi ร้าน</b><ul><li>โปรแกรมอยู่ในคอมของร้าน</li><li>ลูกค้าต่อ Wi-Fi ร้านแล้วสแกน</li><li>ไม่ต้องมีอินเทอร์เน็ต</li><li>ติดตั้งง่าย: แตกไฟล์ ดับเบิลคลิก</li></ul></div>
     <div class="col"><b>แบบออนไลน์</b><ul><li>โปรแกรมอยู่บนโฮสต์</li><li>ลูกค้าใช้เน็ตมือถือสแกนได้เลย</li><li>เก็บข้อมูลที่ Supabase</li><li>ร้านไม่ต้องเปิดคอมทิ้งไว้</li></ul></div></div>`);
   await sleep(8000);
-  await card(`<div class="photos"><img src="/assets/sample-kaphrao.jpg"><img src="/assets/sample-padthai.jpg"><img src="/assets/sample-tomyum.jpg"><img src="/assets/sample-somtam.jpg"><img src="/assets/sample-thaitea.jpg"><img src="/assets/sample-mango.jpg"></div><h1>QR <span>Order</span></h1><h2>แจกฟรี · มีคู่มือภาษาไทยละเอียด 3 เล่ม</h2>
-    <div class="pills"><span class="pill">เล่ม 1 ติดตั้งแบบ Wi-Fi ร้าน</span><span class="pill">เล่ม 2 ติดตั้งแบบออนไลน์</span><span class="pill">เล่ม 3 ใช้งานประจำวัน</span></div>`);
-  await sleep(5000);
+  await card(`<div class="photos"><img src="/assets/sample-kaphrao.jpg"><img src="/assets/sample-padthai.jpg"><img src="/assets/sample-tomyum.jpg"><img src="/assets/sample-somtam.jpg"><img src="/assets/sample-thaitea.jpg"><img src="/assets/sample-mango.jpg"></div><h1>QR <span>Order</span></h1><h2>ดาวน์โหลดฟรีที่ github.com/konpobcode/QR-Order</h2>
+    <div class="pills"><span class="pill">มีคู่มือภาษาไทย 3 เล่มในโฟลเดอร์ docs</span><span class="pill">เล่ม 1 ติดตั้งแบบ Wi-Fi ร้าน</span><span class="pill">เล่ม 2 ติดตั้งแบบออนไลน์</span><span class="pill">เล่ม 3 ใช้งานประจำวัน</span></div>`);
+  await sleep(7000);
 } catch (e) {
   if (e !== "quick") console.log("FAILED:", e);
 } finally {

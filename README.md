@@ -8,7 +8,7 @@
 
 ## เริ่มใช้ (Windows)
 
-1. ดาวน์โหลด `QR-Order-0.3.0.zip` แล้วแตกไฟล์
+1. ดาวน์โหลด `QR-Order-0.3.0.zip` จากหน้า [Releases](https://github.com/konpobcode/QR-Order/releases/latest) (หัวข้อ Assets) แล้วคลิกขวา → Extract All
 2. ดับเบิลคลิก `QR-Order.bat` (ไม่ต้องติดตั้งอะไรเพิ่ม)
 3. ทำตามหน้าตั้งค่าครั้งแรก
 

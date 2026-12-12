@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <title>install</title>
+    <!-- A drawing of the Windows steps for the review video (file names are the real ones in the zip). Not a screenshot of Windows. -->
+    <style>
+      @font-face { font-family: "Plex Thai"; font-weight: 500; src: url("/assets/plex-thai-500.woff2") format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+      @font-face { font-family: "Plex Thai"; font-weight: 500; src: url("/assets/plex-latin-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; font-family: "Segoe UI", "Plex Thai", "Leelawadee UI", sans-serif; font-size: 20px; color: #1c1917; background: #fff; }
+      .view { display: none; height: 100%; }
+      body[data-v="dl"] #v-files, body[data-v="folder"] #v-files, body[data-v="con"] #v-con { display: block; }
+      .path { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 18px; background: #f5f5f4; border-bottom: 1px solid #e7e5e4; color: #44403c; }
+      .path b { font-weight: 600; color: #1c1917; }
+      .head, .row { display: grid; grid-template-columns: 1fr 300px 150px; align-items: center; padding: 0 18px; }
+      .head { height: 40px; color: #78716c; font-size: 16px; border-bottom: 1px solid #f0efed; }
+      .row { height: 38px; border-radius: 4px; margin: 0 8px; padding: 0 10px; cursor: default; }
+      .row.sel { background: #dbeafe; outline: 1px solid #93c5fd; }
+      .row span:first-child { display: flex; align-items: center; gap: 10px; }
+      .row span + span { color: #78716c; font-size: 16px; }
+      .ic { width: 20px; height: 16px; border-radius: 2px; flex: none; position: relative; }
+      .ic.folder { background: #f5b93a; }
+      .ic.folder::before { content: ""; position: absolute; left: 0; top: -3px; width: 9px; height: 4px; background: #f5b93a; border-radius: 2px 2px 0 0; }
+      .ic.zip { background: #f5b93a; }
+      .ic.zip::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 4px; background: repeating-linear-gradient(#78716c 0 2px, #fff 2px 4px); }
+      .ic.file { width: 15px; height: 19px; background: #fff; border: 1.5px solid #a8a29e; }
+      .ic.bat { width: 15px; height: 19px; background: #fff; border: 1.5px solid #57534e; }
+      .ic.bat::before { content: ""; position: absolute; left: 2px; right: 2px; top: 5px; height: 7px; background: #1c1917; }
+      #menu { display: none; position: absolute; left: 330px; top: 124px; width: 300px; background: #fff; border: 1px solid #d6d3d1; border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); padding: 6px; }
+      #menu div { padding: 8px 14px; border-radius: 5px; }
+      #menu div.hot { background: #dbeafe; font-weight: 600; }
+      #menu hr { border: 0; border-top: 1px solid #e7e5e4; margin: 4px 0; }
+      body.menu #menu { display: block; }
+      body[data-v="dl"] .in-folder, body[data-v="folder"] .in-dl { display: none; }
+      #v-con { background: #0c0c0c; color: #e5e5e5; padding: 0; }
+      #v-con .title { height: 34px; background: #1f1f1f; color: #d4d4d4; display: flex; align-items: center; padding: 0 14px; font-size: 13px; }
+      #v-con pre { margin: 0; padding: 14px 18px; font: 500 20px/1.6 Consolas, "Plex Thai", "Leelawadee UI", monospace; white-space: pre; }
+      #v-con .cur { display: inline-block; width: 11px; height: 22px; background: #e5e5e5; vertical-align: -3px; animation: b 1s steps(1) infinite; }
+      @keyframes b { 50% { opacity: 0; } }
+    </style>
+  </head>
+  <body data-v="dl">
+    <div id="v-files" class="view">
+      <div class="path in-dl">This PC &nbsp;›&nbsp; <b>Downloads</b></div>
+      <div class="path in-folder">This PC &nbsp;›&nbsp; Downloads &nbsp;›&nbsp; <b>QR-Order-0.3.0</b></div>
+      <div class="head"><span>Name</span><span>Type</span><span>Size</span></div>
+      <div style="height: 6px"></div>
+      <div class="row in-dl" id="zip"><span><i class="ic zip"></i>QR-Order-0.3.0.zip</span><span>Compressed (zipped) Folder</span><span>65,560 KB</span></div>
+      <div class="row in-folder"><span><i class="ic folder"></i>docs</span><span>File folder</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic folder"></i>node_modules</span><span>File folder</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic folder"></i>runtime</span><span>File folder</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic folder"></i>src</span><span>File folder</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic file"></i>bun.lock</span><span>LOCK File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic file"></i>Dockerfile</span><span>File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic file"></i>LICENSE</span><span>File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic file"></i>package.json</span><span>JSON File</span><span></span></div>
+      <div class="row in-folder" id="bat"><span><i class="ic bat"></i>QR-Order.bat</span><span>Windows Batch File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic bat"></i>QR-Order-autostart-off.bat</span><span>Windows Batch File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic bat"></i>QR-Order-autostart-on.bat</span><span>Windows Batch File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic file"></i>README.md</span><span>Markdown File</span><span></span></div>
+      <div class="row in-folder"><span><i class="ic file"></i>render.yaml</span><span>YAML File</span><span></span></div>
+      <div id="menu"><div>Open</div><div>Open in new window</div><hr /><div class="hot" id="extract">Extract All...</div><hr /><div>Copy</div><div>Rename</div><div>Properties</div></div>
+    </div>
+    <div id="v-con" class="view">
+      <div class="title">QR Order</div>
+      <pre id="con"></pre>
+    </div>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      $("#zip").onclick = () => { $("#zip").classList.add("sel"); document.body.classList.add("menu"); };
+      $("#extract").onclick = () => { document.body.classList.remove("menu"); document.body.dataset.v = "folder"; };
+      $("#bat").onclick = async () => {
+        $("#bat").classList.add("sel");
+        await new Promise((r) => setTimeout(r, 500));
+        document.body.dataset.v = "con";
+        // the words the program really prints when it starts (main.ts), with an example folder and Wi-Fi address
+        const line = "-".repeat(56);
+        const text = ["", line, " QR Order เปิดแล้ว  (ฐานข้อมูล: ไฟล์ในเครื่อง C:\\QR-Order\\data\\qr-order.sqlite)", line, " หน้าหลังร้าน (เครื่องนี้):   http://localhost:3000/admin", " จากมือถือ/เครื่องอื่นใน Wi-Fi: http://192.168.1.10:3000/admin", " จอครัว: /kitchen     ปิดโปรแกรม: กด Ctrl+C หรือปิดหน้าต่างนี้", " กันเครื่องหลับ: เปิดอยู่ (คอมจะไม่หลับเองระหว่างเปิดโปรแกรม)", line, ""];
+        for (const l of text) { $("#con").textContent += l + "\n"; await new Promise((r) => setTimeout(r, 140)); }
+        $("#con").insertAdjacentHTML("beforeend", '<span class="cur"></span>');
+      };
+    </script>
+  </body>
+</html>
