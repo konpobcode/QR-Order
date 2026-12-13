@@ -2,7 +2,7 @@
 //   bun scripts/review.ts            the whole video
 //   bun scripts/review.ts --quick    only the first scenes (to check the recorder)
 // The picture is a "stage" page (scripts/review/stage.html) holding the program in frames, a pointer and Thai captions.
-import { readFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mixSound } from "./review-sound";
 import { PASSWORD, STAFF_PASSWORD, sleep, startDemo } from "./lib-demo";
 
@@ -77,7 +77,9 @@ await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFr
 // ---- helpers: each runs a piece of the stage's own code
 const S = <T = void>(code: string) => page.evaluate(`(async () => { ${code} })()`) as Promise<T>;
 const q = (s: string) => JSON.stringify(s);
-const cap = (chip: string, text: string, hold = 0) => S(`await S.caption(${q(chip)}, ${q(text)}, ${hold})`);
+const chapters: string[] = []; // where each part starts, for the YouTube description
+let chipNow = "";
+const cap = (chip: string, text: string, hold = 0) => (chip !== chipNow && (chipNow = chip, chapters.push(`${(written / 30).toFixed(1)}\t${chip}`)), S(`await S.caption(${q(chip)}, ${q(text)}, ${hold})`));
 const click = (frame: string, sel: string, after = 500) => S(`await S.click(${q(frame)}, ${q(sel)}, ${after})`);
 const type = (frame: string, sel: string, text: string) => S(`await S.type(${q(frame)}, ${q(sel)}, ${q(text)})`);
 const go = (frame: string, url: string, shown?: string) => S(`await S.go(${q(frame)}, ${q(url)}${shown ? ", " + q(shown) : ""})`);
@@ -346,6 +348,7 @@ try {
   mixSound(ev, (written + 15) / 30, wav);
   await Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", wav, "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out], { stdout: "ignore", stderr: "inherit" }).exited;
   rmSync(silent); rmSync(wav);
+  writeFileSync(out.replace(".mp4", "-chapters.txt"), chapters.join("\n") + "\n");
   console.log(`sound: ${ev.filter((e) => e[0] === "k").length} keys, ${ev.filter((e) => e[0] === "c").length} clicks`);
   console.log(`${out}: ${got} frames captured, ${written + 15} written (${((written + 15) / 30).toFixed(1)} s), capture rate ${(got / (written / 30)).toFixed(1)} fps`);
   await demo.stop();
