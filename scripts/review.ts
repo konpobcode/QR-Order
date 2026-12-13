@@ -2,12 +2,14 @@
 //   bun scripts/review.ts            the whole video
 //   bun scripts/review.ts --quick    only the first scenes (to check the recorder)
 // The picture is a "stage" page (scripts/review/stage.html) holding the program in frames, a pointer and Thai captions.
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, rmSync } from "node:fs";
+import { mixSound } from "./review-sound";
 import { PASSWORD, STAFF_PASSWORD, sleep, startDemo } from "./lib-demo";
 
 const quick = process.argv.includes("--quick");
 const out = quick ? "video/review-quick.mp4" : "video/QR-Order-review.mp4";
 mkdirSync("video", { recursive: true });
+const silent = out.replace(".mp4", ".silent.mp4"); // picture first; the sound is put on at the end, when every click and key time is known
 const demo = await startDemo(3114);
 const page = await demo.browser.newPage();
 await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
@@ -50,9 +52,9 @@ await page.bringToFront();
 
 // ---- recorder: every frame Edge paints goes to ffmpeg, repeated as needed to keep a steady 30 frames a second
 const ff = Bun.spawn(
-  ["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", "30", "-c:v", "mjpeg", "-i", "-", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest",
+  ["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", "30", "-c:v", "mjpeg", "-i", "-",
     "-vf", "scale=1920:1080:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709",
-    "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out],
+    "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-an", silent],
   { stdin: "pipe", stdout: "ignore", stderr: "inherit" },
 );
 const cdp = await page.createCDPSession();
@@ -333,11 +335,18 @@ try {
 } catch (e) {
   if (e !== "quick") console.log("FAILED:", e);
 } finally {
+  // when each click and key happened, in seconds from the first frame (the page clock and the frame clock are both wall time)
+  const ev = await S<[string, number][]>("return window.EV").then((a) => a.map(([k, ms]) => [k, ms / 1000 - t0] as [string, number])).catch(() => [] as [string, number][]);
   recording = false;
   await cdp.send("Page.stopScreencast").catch(() => {});
   if (last) for (let i = 0; i < 15; i++) ff.stdin.write(last);
   await ff.stdin.end();
   await ff.exited;
+  const wav = out.replace(".mp4", ".wav");
+  mixSound(ev, (written + 15) / 30, wav);
+  await Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", wav, "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out], { stdout: "ignore", stderr: "inherit" }).exited;
+  rmSync(silent); rmSync(wav);
+  console.log(`sound: ${ev.filter((e) => e[0] === "k").length} keys, ${ev.filter((e) => e[0] === "c").length} clicks`);
   console.log(`${out}: ${got} frames captured, ${written + 15} written (${((written + 15) / 30).toFixed(1)} s), capture rate ${(got / (written / 30)).toFixed(1)} fps`);
   await demo.stop();
   process.exit(0);

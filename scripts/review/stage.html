@@ -76,6 +76,7 @@
 
       let cx = 960, cy = 700;
       const frames = { pc: () => $("#pcF"), phone: () => $("#phoneF") };
+      const EV = (window.EV = []); // ["c" click | "k" key, wall-clock ms] for the sound track
       const S = (window.S = {
         wait,
         async layout(name, tag = "") { document.body.dataset.l = name; $("#pcTag").textContent = tag; $("#pcTag").style.display = tag ? "" : "none"; await wait(900); },
@@ -110,12 +111,12 @@
           const x = fr.left + r.left + Math.min(r.width / 2, 160), y = fr.top + r.top + r.height / 2;
           await S.move(x, y);
           const rip = $("#rip"); rip.style.transform = `translate(${x}px, ${y}px)`; rip.classList.remove("go"); void rip.offsetWidth; rip.classList.add("go");
-          await wait(120); el.click(); if (el.focus) el.focus(); await wait(after);
+          await wait(120); EV.push(["c", performance.timeOrigin + performance.now()]); el.click(); if (el.focus) el.focus(); await wait(after);
           return el;
         },
         async type(name, sel, text, per = 75) {
           const el = await S.click(name, sel, 200); el.value = "";
-          for (const ch of text) { el.value += ch; el.dispatchEvent(new Event("input", { bubbles: true })); await wait(per); }
+          for (const ch of text) { EV.push(["k", performance.timeOrigin + performance.now()]); el.value += ch; el.dispatchEvent(new Event("input", { bubbles: true })); await wait(per); }
           await wait(250);
         },
         async scroll(name, sel, block = "center") { const el = S.doc(name).querySelector(sel); el.scrollIntoView({ block, behavior: "smooth" }); await wait(900); },
