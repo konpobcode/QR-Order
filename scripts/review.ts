@@ -38,6 +38,8 @@ const ghPage = (n: number) => { const { r } = shots[n]; return `<!doctype html><
 page.on("request", (r) => {
   const u = r.url();
   if (u.endsWith("/__stage")) return r.respond({ contentType: "text/html; charset=utf-8", body: readFileSync("scripts/review/stage.html") });
+  const w = u.match(/\/__win\/(w\d\.png)$/);
+  if (w) return r.respond({ contentType: "image/png", body: readFileSync("scripts/review/win/" + w[1]) });
   if (u.endsWith("/__install")) return r.respond({ contentType: "text/html; charset=utf-8", body: readFileSync("scripts/review/install.html") });
   const m = u.match(/\/__gh(\d)(\.png)?$/);
   if (m) return m[2] ? r.respond({ contentType: "image/png", body: shots[+m[1]].img }) : r.respond({ contentType: "text/html; charset=utf-8", body: ghPage(+m[1]) });
@@ -98,18 +100,25 @@ try {
     await go("pc", "/__gh1", REPO + "/releases");
     await cap("ดาวน์โหลด", "ในหัวข้อ Assets กดไฟล์ QR-Order-0.3.0.zip เพื่อดาวน์โหลด (ประมาณ 67 MB)", 2500);
     await click("pc", "#hit", 2500);
-    await go("pc", "/__install", "This PC > Downloads");
-    await layout("pc", "ภาพจำลอง Windows");
-    await cap("แตกไฟล์", "ไฟล์ที่ดาวน์โหลดอยู่ในโฟลเดอร์ Downloads คลิกขวาที่ไฟล์ แล้วเลือก Extract All", 2500);
-    await click("pc", "#zip", 1500);
-    await click("pc", "#extract", 1200);
-    await S(`document.querySelector("#pcAddr").textContent = "This PC > Downloads > QR-Order-0.3.0"`);
-    await cap("แตกไฟล์", "ได้โฟลเดอร์ QR-Order-0.3.0 จะย้ายไปไว้ที่ไหนในเครื่องก็ได้ ข้อมูลของร้านจะเก็บอยู่ในโฟลเดอร์นี้", 5500);
-    await cap("เปิดโปรแกรม", "ดับเบิลคลิกไฟล์ QR-Order.bat ไม่ต้องติดตั้งอะไรเพิ่ม", 2000);
-    await click("pc", "#bat", 2500);
-    await S(`document.querySelector("#pcAddr").textContent = "QR-Order.bat"`);
+    await go("pc", "/__install", "This PC > Local Disk (C:) > QR-Order-demo");
+    await layout("pc", "ภาพจอ Windows จริง");
+    await cap("แตกไฟล์", "ไฟล์ที่ดาวน์โหลดจะอยู่ในโฟลเดอร์ Downloads (ในคลิปนี้ย้ายมาไว้ที่ C:\\QR-Order-demo) คลิกที่ไฟล์ 1 ครั้ง", 2500);
+    await click("pc", "#hit", 1200);
+    await cap("แตกไฟล์", "กดปุ่ม Extract all ด้านบน (หรือคลิกขวาที่ไฟล์ แล้วเลือก Extract All ก็ได้)", 1500);
+    await click("pc", "#hit", 1500);
+    await cap("แตกไฟล์", "ไม่ต้องแก้อะไร กด Extract แล้วรอสักครู่", 2000);
+    await click("pc", "#hit", 1500);
+    await S(`document.querySelector("#pcAddr").textContent = "This PC > Local Disk (C:) > QR-Order-demo > QR-Order-0.3.0"`);
+    await cap("แตกไฟล์", "ได้โฟลเดอร์ QR-Order-0.3.0 ดับเบิลคลิกเข้าไปอีกหนึ่งชั้น", 2500);
+    await click("pc", "#hit", 1200);
+    await cap("แตกไฟล์", "นี่คือโฟลเดอร์ของโปรแกรม จะย้ายไปไว้ที่ไหนในเครื่องก็ได้ ข้อมูลของร้านจะเก็บอยู่ในโฟลเดอร์นี้", 5500);
+    await cap("เปิดโปรแกรม", "ดับเบิลคลิกไฟล์ QR-Order (ช่อง Type เขียนว่า Windows Batch File) ไม่ต้องติดตั้งอะไรเพิ่ม", 2500);
+    await click("pc", "#hit", 2000);
+    await S(`document.querySelector("#pcAddr").textContent = "QR Order"`);
     await cap("เปิดโปรแกรม", "หน้าต่างสีดำนี้คือตัวโปรแกรม เปิดทิ้งไว้ตลอดเวลาที่ร้านเปิด ปิดหน้าต่าง = ปิดโปรแกรม", 6000);
-    await cap("เปิดโปรแกรม", "ถ้า Windows ขึ้นหน้าต่างสีฟ้า กด More info แล้ว Run anyway · ถ้า Firewall ถาม ติ๊กทั้ง Private และ Public แล้วกด Allow", 8000);
+    await until("pc", `(d.defaultView.next(), true)`);
+    await cap("เปิดโปรแกรม", "ครั้งแรก Windows Firewall จะถามแบบนี้ กด Allow เพื่อให้มือถือใน Wi-Fi ของร้านเข้ามาสั่งได้", 7000);
+    await cap("เปิดโปรแกรม", "ถ้ามีหน้าต่างสีฟ้า (Windows protected your PC) ขึ้นมาก่อน กด More info แล้วกด Run anyway", 6000);
   }
 
   // ---------------------------------------------------------------- 1 setup
