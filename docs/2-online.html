@@ -7,7 +7,7 @@
 
 <div class="box warn"><b>อ่านก่อนเริ่ม</b>
 แบบนี้ยากกว่าแบบ Wi-Fi ร้าน ต้องสมัครบัญชี 3 เว็บ (GitHub, Supabase, Render) หน้าเว็บทั้งสามเป็นภาษาอังกฤษ ใช้เวลาประมาณ 30 นาที ถ้าไม่ถนัด ให้คนที่พอใช้คอมเป็นช่วยทำครั้งเดียว หลังจากนั้นใช้งานเหมือนกันทุกอย่าง<br />
-ปุ่มและเมนูของเว็บเหล่านี้เปลี่ยนหน้าตาได้เรื่อยๆ คู่มือนี้อ้างอิงเอกสารของ Render และ Supabase ณ วันที่ 12 ธ.ค. 2569 ถ้าชื่อปุ่มไม่ตรง ให้มองหาคำที่ใกล้เคียง</div>
+ปุ่มและเมนูของเว็บเหล่านี้เปลี่ยนหน้าตาได้เรื่อยๆ คู่มือนี้อ้างอิงเอกสารของ Render และ Supabase ณ วันที่ 14 ธ.ค. 2569 ถ้าชื่อปุ่มไม่ตรง ให้มองหาคำที่ใกล้เคียง</div>
 
 <h2>ภาพรวม</h2>
 <table>
@@ -23,9 +23,9 @@
 <li>เข้า <a href="https://supabase.com">supabase.com</a> กด <b>Start your project</b> แล้วสมัครสมาชิก</li>
 <li>กด <b>New project</b> ตั้งชื่อ เช่น <code>qr-order</code> เลือก Region ที่ใกล้ไทย (Singapore)</li>
 <li>ช่อง <b>Database Password</b>: ตั้งรหัสแล้ว <b>จดเก็บไว้</b> (แนะนำใช้เฉพาะตัวอักษรอังกฤษและตัวเลข เพื่อไม่ให้มีปัญหากับสัญลักษณ์พิเศษ) แล้วกดสร้าง รอประมาณ 1-2 นาที</li>
-<li>กดปุ่ม <b>Connect</b> ด้านบนของหน้า เลือกแบบ <b>Session pooler</b> แล้วคัดลอกข้อความที่ขึ้นต้นด้วย <code>postgresql://</code> หน้าตาประมาณนี้<br />
-<code>postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres</code></li>
-<li>วางลงใน Notepad แล้วแทนที่ <code>[YOUR-PASSWORD]</code> (รวมวงเล็บเหลี่ยม) ด้วยรหัสที่ตั้งในข้อ 3 ข้อความนี้เรียกว่า <b>Connection string</b> เก็บไว้ใช้ในขั้นที่ 3
+<li>กดปุ่ม <b>Connect</b> ด้านบนของหน้า เลือกการ์ด <b>Direct</b> (Connection string) แล้วที่ช่อง Connection Method เลือก <b>Session pooler</b> จากนั้นกด Copy เพื่อคัดลอกข้อความที่ขึ้นต้นด้วย <code>postgresql://</code> หน้าตาประมาณนี้<br />
+<code>postgresql://postgres.abcdefgh:[YOUR-DATABASE-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres</code></li>
+<li>วางลงใน Notepad แล้วแทนที่ <code>[YOUR-DATABASE-PASSWORD]</code> (รวมวงเล็บเหลี่ยม) ด้วยรหัสที่ตั้งในข้อ 3 ข้อความนี้เรียกว่า <b>Connection string</b> เก็บไว้ใช้ในขั้นที่ 3
 <div class="box warn"><b>ต้องเลือก Session pooler</b>แบบ Direct connection ของ Supabase แบบฟรีใช้ได้เฉพาะเครือข่าย IPv6 ซึ่งโฮสต์ส่วนใหญ่ไม่รองรับ<br />Connection string มีรหัสผ่านอยู่ข้างใน อย่าส่งให้คนอื่นหรือโพสต์ที่ไหน</div></li>
 </ol>
 <p>ไม่ต้องสร้างตารางเอง โปรแกรมจะสร้างให้เองตอนเปิดครั้งแรก</p>
@@ -46,7 +46,7 @@
 <tr><td><code>DATABASE_URL</code></td><td>Connection string จากขั้นที่ 1 (ที่แทนรหัสผ่านแล้ว)</td></tr>
 <tr><td><code>SETUP_CODE</code></td><td>คำลับอะไรก็ได้ที่ตั้งเอง เช่น <code>baansuan2569</code> จดไว้ ใช้ครั้งเดียวตอนตั้งค่าร้าน (กันคนอื่นเข้ามาตั้งค่าตัดหน้า)</td></tr>
 </table></li>
-<li>กด <b>Apply</b> / <b>Deploy</b> แล้วรอ 3-5 นาที จนสถานะเป็น <b>Live</b></li>
+<li>กด <b>Deploy Blueprint</b> แล้วรอ 3-5 นาที จนสถานะเป็น <b>Live</b></li>
 <li>Render จะให้ที่อยู่เว็บ เช่น <code>https://qr-order-xxxx.onrender.com</code> นี่คือที่อยู่ร้านของคุณ</li>
 </ol>
 
