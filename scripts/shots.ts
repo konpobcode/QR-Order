@@ -30,6 +30,7 @@ try {
   await setVal(pc, "#s-tables", "8");
   await setVal(pc, "#s-pass", PASSWORD);
   await setVal(pc, "#s-pass2", PASSWORD);
+  await act(pc, "#s-accept");
   await shot(pc, "01-setup");
   await act(pc, '[data-act="setup"]');
   await until(pc, `!!document.querySelector(${JSON.stringify('[data-act="sample"]')})`);

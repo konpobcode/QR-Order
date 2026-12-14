@@ -27,7 +27,8 @@ export function suite(getDb: () => Db) {
     for (const p of ["/api/s/menu", "/api/s/tables", "/api/s/kitchen", "/api/s/settings", "/api/s/backup", "/api/s/qr", "/api/s/report?from=a&to=b"]) expect((await call("GET", p)).status).toBe(401);
     expect((await call("POST", "/api/s/restore", {})).status).toBe(401);
     expect((await call("POST", "/api/setup", { shop: "ร้านทดสอบ", password: "123", tables: 3 })).status).toBe(400);
-    expect((await call("POST", "/api/setup", { shop: "ร้านทดสอบ", password: "secret12", tables: 3 })).status).toBe(200);
+    expect((await call("POST", "/api/setup", { shop: "ร้านทดสอบ", password: "secret12", tables: 3 })).status).toBe(400); // the terms of use were not accepted
+    expect((await call("POST", "/api/setup", { shop: "ร้านทดสอบ", password: "secret12", tables: 3, accept: true })).status).toBe(200);
     expect((await call("POST", "/api/setup", { shop: "x", password: "secret12", tables: 3 })).status).toBe(400);
     expect((await call("POST", "/api/login", { password: "wrong" })).status).toBe(401);
     const login = await call("POST", "/api/login", { password: "secret12" });

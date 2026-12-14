@@ -71,6 +71,17 @@ async function refresh() {
 }
 
 // ------------------------------------------------------------------ screens
+// the same eight points as README.md and docs/index.html; the owner must tick the box under them once, at first setup
+const TERMS = [
+  "โปรแกรมนี้แจกฟรี ให้ไว้ตามสภาพ ไม่มีการรับประกันว่าจะทำงานถูกต้อง ไม่มีข้อผิดพลาด หรือเหมาะกับงานของคุณ",
+  "ผู้พัฒนาและผู้แจกไม่รับผิดชอบความเสียหายใด ๆ จากการใช้หรือใช้งานไม่ได้ เช่น ข้อมูลสูญหาย ออเดอร์ตกหล่น ยอดเงินคลาดเคลื่อน รายได้ที่เสียไป",
+  "ผู้ใช้ต้องตรวจสอบออเดอร์และยอดเงินเอง และสำรองข้อมูลเองอย่างสม่ำเสมอ",
+  "ใบเสร็จจากโปรแกรมนี้ไม่ใช่ใบกำกับภาษี และโปรแกรมไม่ได้รับอนุมัติจากกรมสรรพากร",
+  "ข้อมูลร้านเก็บในเครื่องของผู้ใช้ หรือในบริการที่ผู้ใช้สมัครเอง (เช่น Supabase, Render, GitHub) ผู้แจกไม่ได้รับข้อมูลใด ๆ ผู้ใช้เป็นผู้ดูแลข้อมูล บัญชี รหัสผ่าน ค่าใช้จ่าย และการทำตามข้อกำหนดของบริการเหล่านั้นเอง",
+  "ไม่มีบริการดูแลหรือแก้ปัญหาให้ การตอบคำถามเป็นความสมัครใจ",
+  "ควรดาวน์โหลดจากลิงก์ต้นทางของผู้แจกเท่านั้น ไฟล์ที่ได้จากที่อื่นอาจถูกดัดแปลง และผู้แจกไม่รับผิดชอบไฟล์เหล่านั้น",
+  "การใช้โปรแกรมถือว่ายอมรับข้อตกลงนี้",
+];
 function setupHtml() {
   return `<div class="mx-auto max-w-md px-5 py-10">
     <div class="text-center"><div class="flex justify-center">${logo(56)}</div><h1 class="mt-3 text-2xl font-semibold">ยินดีต้อนรับสู่ QR Order</h1><p class="mt-1 text-stone-500">ตั้งค่าครั้งแรก ใช้เวลาไม่ถึง 1 นาที</p></div>
@@ -80,6 +91,9 @@ function setupHtml() {
       <div><label class="label" for="s-pass">ตั้งรหัสผ่านเจ้าของร้าน (อย่างน้อย 6 ตัว)</label><input id="s-pass" data-keep class="input" type="password" autocomplete="new-password" /></div>
       <div><label class="label" for="s-pass2">พิมพ์รหัสผ่านอีกครั้ง</label><input id="s-pass2" data-keep class="input" type="password" autocomplete="new-password" /></div>
       ${state.needCode ? `<div><label class="label" for="s-code">รหัสตั้งค่า (SETUP_CODE ที่ใส่ไว้ในโฮสต์)</label><input id="s-code" data-keep class="input" /></div>` : ""}
+      <div><div class="label">ข้อตกลงการใช้งาน</div>
+        <ol id="s-terms" tabindex="0" class="max-h-44 list-decimal space-y-1 overflow-y-auto rounded-lg border border-stone-300 bg-stone-50 py-2 pl-8 pr-3 text-sm text-stone-700">${TERMS.map((x) => `<li>${x}</li>`).join("")}</ol>
+        <label class="mt-3 flex items-start gap-2"><input id="s-accept" data-keep type="checkbox" class="mt-1 h-5 w-5 shrink-0" /><span>ฉันอ่านแล้ว และยอมรับข้อตกลงการใช้งาน</span></label></div>
       <button data-act="setup" class="btn btn-primary w-full py-3">เริ่มใช้งาน</button>
     </div>
     <p class="mt-4 text-center text-sm text-stone-500">จดรหัสผ่านไว้ด้วย ใช้เข้าหน้าหลังร้านและจอครัว</p></div>`;
@@ -505,8 +519,9 @@ async function samplePicture(key) {
 onAct({
   setup: async () => {
     if ($("#s-pass").value !== $("#s-pass2").value) return toast("รหัสผ่านสองช่องไม่ตรงกัน", true);
+    if (!$("#s-accept").checked) return toast("กรุณาอ่านข้อตกลงการใช้งาน แล้วติ๊กยอมรับก่อน", true);
     try {
-      await api("POST", "/api/setup", { shop: $("#s-shop").value, tables: $("#s-tables").value, password: $("#s-pass").value, code: $("#s-code")?.value });
+      await api("POST", "/api/setup", { shop: $("#s-shop").value, tables: $("#s-tables").value, password: $("#s-pass").value, code: $("#s-code")?.value, accept: true });
       await api("POST", "/api/login", { password: $("#s-pass").value });
       tab = "menu";
       await boot();

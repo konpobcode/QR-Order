@@ -262,6 +262,9 @@ export function createApp(o: AppOptions) {
       if (!shop) return bad(set, 400, "กรุณาใส่ชื่อร้าน");
       if (password.length < 6) return bad(set, 400, "รหัสผ่านต้องยาวอย่างน้อย 6 ตัว");
       if (!(count >= 1 && count <= 200)) return bad(set, 400, "จำนวนโต๊ะต้องอยู่ระหว่าง 1 ถึง 200");
+      // the terms of use (no warranty, no liability) are shown on the setup screen; setup does not go through without the tick
+      if (b?.accept !== true) return bad(set, 400, "กรุณาอ่านข้อตกลงการใช้งาน แล้วติ๊กยอมรับก่อน");
+      await setSetting(db, "termsAcceptedAt", new Date().toISOString());
       await setSetting(db, "shopName", shop);
       await setSetting(db, "passwordHash", await Bun.password.hash(password));
       await sql`insert into tables ${sql(Array.from({ length: count }, (_, i) => ({ name: `โต๊ะ ${i + 1}`, token: token(8), sort: i + 1 })))}`;

@@ -134,6 +134,7 @@ try {
   await type("pc", "#s-tables", "8");
   await type("pc", "#s-pass", PASSWORD);
   await type("pc", "#s-pass2", PASSWORD);
+  await click("pc", "#s-accept", 700);
   await click("pc", '[data-act="setup"]', 300);
   await until("pc", `d.querySelector('[data-act="sample"]')`);
   await sleep(800);
